@@ -287,6 +287,19 @@ export default async function Page({
             <span className="section-index">Storico del pirata</span>
             <h2>La tua rotta in numeri</h2>
           </div>
+          <form action="/profilo" className="view-filters">
+            <label>
+              Anno dello storico
+              <select name="anno" defaultValue={typeof query.anno === 'string' ? query.anno : ''}>
+                <option value="">Tutti gli anni</option>
+                {[...new Set(routes.map((route) => route.year))].map((year) => (
+                  <option key={year} value={year}>{year}° anno</option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className="button navy small">Applica</button>
+            <Link href="/profilo" className="button outline small">Azzera filtro</Link>
+          </form>
           <p className="table-scroll-hint">Scorri lateralmente per vedere tutti i valori.</p>
           <div className="table-wrap">
             <table>
@@ -305,7 +318,7 @@ export default async function Page({
                   <td>{money(score)} ฿</td>
                   <td>{money(daily.reduce((sum, row) => sum + row.fruit_points, 0))}</td>
                 </tr>
-                {routes.map((r) => {
+                {routes.filter((route) => !query.anno || String(route.year) === query.anno).map((r) => {
                   const g = grades
                     .filter((x) => x.date >= r.start_date && x.date <= r.end_date)
                     .reduce((s, x) => s + x.points, 0);
@@ -526,8 +539,21 @@ export default async function Page({
           title="La Grand Line"
           sub="Il percorso della tua classe, isola dopo isola."
         />
+        <form action="/rotte" className="view-filters">
+          <label>
+            Anno delle rotte
+            <select name="anno" defaultValue={typeof query.anno === 'string' ? query.anno : ''}>
+              <option value="">Tutti gli anni</option>
+              {[...new Set(routes.map((route) => route.year))].map((year) => (
+                <option key={year} value={year}>{year}° anno</option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="button navy small">Applica</button>
+          <Link href="/rotte" className="button outline small">Azzera filtro</Link>
+        </form>
         <div className="routes-list">
-          {[...new Set(routes.map((r) => r.year))].map((year) => (
+          {[...new Set(routes.map((r) => r.year))].filter((year) => !query.anno || String(year) === query.anno).map((year) => (
             <section key={year} className="year-section">
               <div className="year-heading">
                 <span>{String(year).padStart(2, '0')}</span>
@@ -575,7 +601,7 @@ export default async function Page({
   }
   if (slug === 'misteri') {
     const mysteries = await all<Mystery>('SELECT * FROM mysteries ORDER BY id');
-    return <MysteriesPage mysteries={mysteries} />;
+    return <MysteriesPage mysteries={mysteries} status={typeof query.stato === 'string' ? query.stato : ''} />;
   }
   if (slug === 'narratore') {
     if (user.role !== 'admin') redirect('/profilo');

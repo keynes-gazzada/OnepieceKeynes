@@ -3,7 +3,7 @@ import { Check, ArrowRight } from 'lucide-react';
 import type { Mystery } from '@/lib/db';
 import styles from './mysteries-page.module.css';
 
-export function MysteriesPage({ mysteries }: { mysteries: Mystery[] }) {
+export function MysteriesPage({ mysteries, status = '' }: { mysteries: Mystery[]; status?: string }) {
   const entries = mysteries.map((mystery, index) => ({
     ...mystery,
     number: String(index + 1).padStart(2, '0'),
@@ -23,22 +23,35 @@ export function MysteriesPage({ mysteries }: { mysteries: Mystery[] }) {
         </p>
       </header>
 
+      <form action="/misteri" className="view-filters">
+        <label>
+          Stato dei misteri
+          <select name="stato" defaultValue={status}>
+            <option value="">Tutti i misteri</option>
+            <option value="pending">Da risolvere</option>
+            <option value="revealed">Svelati</option>
+          </select>
+        </label>
+        <button type="submit" className="button navy small">Applica</button>
+        <Link href="/misteri" className="button outline small">Azzera filtro</Link>
+      </form>
+
       {entries.length ? (
         <>
           <nav className={styles.index} aria-label="Sezioni dei misteri">
-            {pending.length ? (
+            {pending.length && status !== 'revealed' ? (
               <a href="#da-risolvere">
                 Da risolvere <span>{pending.length}</span>
               </a>
             ) : null}
-            {revealed.length ? (
+            {revealed.length && status !== 'pending' ? (
               <a href="#svelati">
                 Svelati <span>{revealed.length}</span>
               </a>
             ) : null}
           </nav>
 
-          {pending.length ? (
+          {pending.length && status !== 'revealed' ? (
             <section id="da-risolvere" className={styles.section} aria-labelledby="pending-title">
               <div className={styles.sectionHeading}>
                 <h2 id="pending-title">Da risolvere</h2>
@@ -97,7 +110,7 @@ export function MysteriesPage({ mysteries }: { mysteries: Mystery[] }) {
             </section>
           ) : null}
 
-          {revealed.length ? (
+          {revealed.length && status !== 'pending' ? (
             <section id="svelati" className={styles.section} aria-labelledby="revealed-title">
               <div className={styles.sectionHeading}>
                 <h2 id="revealed-title">Svelati</h2>
@@ -128,6 +141,9 @@ export function MysteriesPage({ mysteries }: { mysteries: Mystery[] }) {
         </div>
       )}
 
+      {entries.length && ((status === 'pending' && !pending.length) || (status === 'revealed' && !revealed.length)) ? (
+        <p>Nessun mistero per lo stato selezionato.</p>
+      ) : null}
       <footer className={styles.footer}>
         <Link href="/regole#armi-misteri">
           Leggi le regole dei misteri <ArrowRight size={16} aria-hidden="true" />
