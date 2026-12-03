@@ -58,7 +58,10 @@ function rows(sheet: Worksheet, callback: (rowNumber: number) => void) {
     callback(index);
   });
 }
-export function parsePlanningSheet(sheet: Worksheet): PlanningValues[] {
+export function parsePlanningSheet(
+  sheet: Worksheet,
+  options: { includeRowId?: boolean } = {},
+): PlanningValues[] {
   const col = columns(sheet);
   const fields = {
     date: col('Data'),
@@ -79,6 +82,8 @@ export function parsePlanningSheet(sheet: Worksheet): PlanningValues[] {
     throw new Error(
       'Il foglio Planning deve contenere Data, Classe, Disciplina, Codocente, Argomento e Note.',
     );
+  const idColumn = options.includeRowId ? col('ID riga') : 0;
+  const versionColumn = options.includeRowId ? col('Versione riga') : 0;
   const result: PlanningValues[] = [];
   rows(sheet, (index) => {
     const row = sheet.getRow(index);
@@ -100,6 +105,8 @@ export function parsePlanningSheet(sheet: Worksheet): PlanningValues[] {
     const valid = validatePlanningValues('planning', values);
     if (!valid || !isISODate(valid.date))
       throw new Error(`Planning, riga ${index}: controlla la data.`);
+    if (idColumn) valid._rowId = text(row.getCell(idColumn));
+    if (versionColumn) valid._rowVersion = text(row.getCell(versionColumn));
     result.push(valid);
   });
   return result;
@@ -161,7 +168,10 @@ export async function appendPlanningRows(database: ImportDatabase, entries: Plan
       .prepare('INSERT INTO imported_rows(sheet,data) VALUES(?,?)')
       .run(planningSheet('planning'), JSON.stringify(entry));
 }
-export async function createPlanningStudentSync(database: ImportDatabase) {
+export async function createPlanningStudentSync(
+  database: ImportDatabase,
+  { sectionMerge = false } = {},
+) {
   const stored = (await database
     .prepare('SELECT id,data FROM imported_rows WHERE sheet=? ORDER BY id')
     .all(planningSheet('students'))) as { id: number; data: string }[];
@@ -196,8 +206,11 @@ export async function createPlanningStudentSync(database: ImportDatabase) {
       merged.entry = values.entry;
       merged.exit = values.exit;
     }
+    if (sectionMerge && !validatePlanningValues('students', merged))
+      throw new Error(`Studenti: controlla i dati uniti per ${values.student}, ${values.classCode}.`);
     if (current) {
       const raw = JSON.stringify(merged);
+      if (sectionMerge && raw === current.raw) return;
       const updated = await database
         .prepare('UPDATE imported_rows SET data=? WHERE id=? AND sheet=? AND data=?')
         .run(raw, current.id, planningSheet('students'), current.raw);

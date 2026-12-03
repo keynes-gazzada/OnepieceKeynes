@@ -1,3 +1,4 @@
+import { confirmSectionUpload } from './confirm-section-upload';
 import { expect, test } from '@playwright/test';
 import ExcelJS from 'exceljs';
 import { DatabaseSync } from 'node:sqlite';
@@ -139,9 +140,7 @@ test('the supplied template structure imports both sheets and synchronizes the r
   const emptyExtra = await workbook([['4ZX', 13, 'PROVA PLANNING', 'Ciurma Test']]);
   expect(
     (
-      await page.request.post('/api/planning', {
-        multipart: { kind: 'students', file: file(emptyExtra) },
-      })
+      await confirmSectionUpload(page.request, '/api/planning', { kind: 'students', file: file(emptyExtra) })
     ).status(),
   ).toBe(200);
   data = await (await page.request.get('/api/planning')).json();
@@ -216,7 +215,7 @@ test('promotion preserves the same student account, grades and planning row', as
   const next = await workbook([['4ZZ', 1, 'STUDENTE PROMOSSO', 'Nuova Ciurma']]);
   expect(
     (
-      await request.post('/api/planning', { multipart: { kind: 'students', file: file(next) } })
+      await confirmSectionUpload(request, '/api/planning', { kind: 'students', file: file(next) })
     ).status(),
   ).toBe(200);
   const after = await (await request.get('/api/planning')).json();
@@ -268,7 +267,7 @@ test('annual import previews fifth-year removals, requires confirmation and rech
   ]);
   expect(
     (
-      await request.post('/api/planning', { multipart: { kind: 'students', file: file(old) } })
+      await confirmSectionUpload(request, '/api/planning', { kind: 'students', file: file(old) })
     ).status(),
   ).toBe(200);
   const all = await (await request.get('/api/planning')).json();
@@ -320,9 +319,7 @@ test('annual import previews fifth-year removals, requires confirmation and rech
   const newlyGraduated = await workbook([['5ZW', 1, 'ALTRO USCENTE', 'Ciurma']]);
   expect(
     (
-      await request.post('/api/planning', {
-        multipart: { kind: 'students', file: file(newlyGraduated) },
-      })
+      await confirmSectionUpload(request, '/api/planning', { kind: 'students', file: file(newlyGraduated) })
     ).status(),
   ).toBe(200);
   const changed = await request.post('/api/planning', {
@@ -387,7 +384,7 @@ test('annual import presents a review in the Planning page before removing fifth
   const old = await workbook([['5UI', 1, 'VISIVO USCENTE', 'Ciurma']]);
   expect(
     (
-      await page.request.post('/api/planning', { multipart: { kind: 'students', file: file(old) } })
+      await confirmSectionUpload(page.request, '/api/planning', { kind: 'students', file: file(old) })
     ).status(),
   ).toBe(200);
   const existing = await (await page.request.get('/api/planning')).json();

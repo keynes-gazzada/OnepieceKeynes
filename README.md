@@ -127,3 +127,11 @@ make test
 ```
 
 `make test` avvia un server Next.js temporaneo e forza SQLite su un database separato dai dati locali, anche se `.env.local` contiene la connessione Supabase. `npm run supabase:verify` verifica separatamente il backend PostgreSQL con dati di prova che vengono annullati tramite rollback.
+
+### Caricamenti Excel per sezione
+
+Il Narratore può selezionare un file in Narrazione, Planning o Studenti, controllare il riepilogo e confermare. Ogni caricamento unisce il foglio alla versione corrente della sezione in una transazione. Una modifica concorrente alla sezione richiede una nuova anteprima. Le righe fuori dal file sono conservate.
+
+- **Narrazione** usa il foglio storico `Update` con intestazioni in prima riga. Servono `Data`, `Mail` (oppure `Pirata` con nome univoco) e almeno una colonna fra `Presenza`, `Telefono`, `Bug`, `Ansia`, `Mistero`, `Frutti` e `Note`. Le colonne omesse conservano il valore già salvato. Come nel formato storico, più righe per studente e data vengono aggregate nel registro generale. Le righe confluiscono nel registro generale anche quando il file contiene una colonna `Materia`. L’upload conserva le lezioni per materia, le armi, i multiversi, i voti e lo storico.
+- **Planning** usa `ID riga` dall’esportazione per aggiornare una lezione anche quando cambiano data, classe, materia o codocente. Se manca l’ID, questi quattro campi identificano la riga. Per aggiornare lezioni con la stessa chiave, usa gli ID dell’esportazione. La colonna `Versione riga` rileva modifiche successive all’esportazione. Per inserire una riga nuova, lascia ID e versione vuoti.
+- **Studenti** usa il foglio ufficiale e la sua mappatura per nome e classe. Sincronizza le schede, le ciurme e gli account mantenendo gli ID esistenti, i voti e lo storico. Le celle vuote con dati facoltativi seguono il comportamento dell’import ufficiale. L’import annuale resta disponibile separatamente in Planning.

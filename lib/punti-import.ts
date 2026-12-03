@@ -169,10 +169,11 @@ export async function importPuntiWorkbook(
     points?: boolean;
     planning?: boolean;
     graduatedIds?: number[];
+    mergeStudentSection?: boolean;
   } = {},
 ): Promise<PuntiImportResult> {
   await ensureBaseTables(database);
-  await ensurePointEventsSchema(database);
+  if (!options.mergeStudentSection) await ensurePointEventsSchema(database);
 
   const studentsSheet = options.students === false ? undefined : findSheet(workbook, 'Studenti');
   const pointsSheet = options.points === false ? undefined : findSheet(workbook, 'One Piece');
@@ -181,6 +182,8 @@ export async function importPuntiWorkbook(
     throw new Error('Il file non contiene i fogli richiesti.');
   const studentRows = studentsSheet ? parseStudentsSheet(studentsSheet) : [];
   const planningRows = planningSheet ? parsePlanningSheet(planningSheet) : [];
+  if (options.mergeStudentSection && !studentRows.length)
+    throw new Error('Il foglio Studenti è vuoto.');
   const classesByName = new Map<string, Set<string>>();
   for (const item of studentRows) {
     const name = key(item.values.student);
@@ -233,8 +236,11 @@ export async function importPuntiWorkbook(
     }
 
     if (studentsSheet) {
-      await database.prepare('DELETE FROM imported_rows WHERE sheet=?').run(studentsSheet.name);
-      const syncPlanningStudent = await createPlanningStudentSync(database);
+      if (!options.mergeStudentSection)
+        await database.prepare('DELETE FROM imported_rows WHERE sheet=?').run(studentsSheet.name);
+      const syncPlanningStudent = await createPlanningStudentSync(database, {
+        sectionMerge: options.mergeStudentSection,
+      });
       const existingUsers = (await database
         .prepare(
           "SELECT id,email,first_name,last_name,class_code,crew_id FROM users WHERE role='student'",
@@ -264,7 +270,7 @@ export async function importPuntiWorkbook(
             .prepare('INSERT INTO crews(name,class_code,flag) VALUES(?,?,?)')
             .run(crewName, classCode, crewImage(crewName));
           crew = { id: Number(inserted.lastInsertRowid) };
-        } else if (crewName && crew) {
+        } else if (crewName && crew && !options.mergeStudentSection) {
           await database.prepare('UPDATE crews SET name=? WHERE id=?').run(crewName, crew.id);
         }
         if (crew) importedCrewIds.add(crew.id);
@@ -322,9 +328,15 @@ export async function importPuntiWorkbook(
           const email = user.email.endsWith('@studenti.invalid')
             ? placeholderEmail(classCode, fullName)
             : user.email;
-          await database
-            .prepare('UPDATE users SET class_code=?,crew_id=?,email=? WHERE id=?')
-            .run(classCode, crewId, email, userId);
+          if (
+            !options.mergeStudentSection ||
+            classCode !== user.class_code ||
+            crewId !== user.crew_id ||
+            email !== user.email
+          )
+            await database
+              .prepare('UPDATE users SET class_code=?,crew_id=?,email=? WHERE id=?')
+              .run(classCode, crewId, email, userId);
           if (!planningCrew && crewId) {
             const previousCrew = (await database
               .prepare('SELECT name FROM crews WHERE id=?')
@@ -363,7 +375,7 @@ export async function importPuntiWorkbook(
         }
         usersByRosterName.set(`${classCode}|${key(fullName)}`, userId);
         await syncPlanningStudent(userId, { ...item.values, crew: planningCrew });
-        await saveImportedRow(database, studentsSheet, row);
+        if (!options.mergeStudentSection) await saveImportedRow(database, studentsSheet, row);
         result.students++;
       }
     }

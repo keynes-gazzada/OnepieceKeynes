@@ -18,6 +18,8 @@ import { unifiedDaily } from '@/lib/unified-registry';
 import { registrySubject } from '@/lib/registry-lessons';
 import { manageAdmin } from '@/lib/admin-management';
 import { scoringSettings } from '@/lib/scoring-settings';
+import { importNarrationSection } from '@/lib/narration-import';
+import { SectionImportError } from '@/lib/section-import';
 export const runtime = 'nodejs';
 const error = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 const key = (s: unknown) =>
@@ -45,7 +47,8 @@ export async function POST(
   if (action === 'upload') {
     const form = await request.formData();
     const file = form.get('file');
-    const mode = String(form.get('mode') || 'details');
+    const mode = form.get('mode') || 'details';
+    if (mode !== 'details' && mode !== 'update') return error('Tipo di importazione non valido.');
     if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.xlsx'))
       return error('Seleziona un file .xlsx.');
     if (file.size > 8_000_000) return error('Il file supera 8 MB.');
@@ -56,10 +59,21 @@ export async function POST(
     } catch {
       return error('Impossibile leggere il file Excel.');
     }
+    if (mode === 'update') {
+      try {
+        return NextResponse.json(await importNarrationSection(form, workbook), {
+          headers: { 'Cache-Control': 'private, no-store' },
+        });
+      } catch (cause) {
+        return cause instanceof SectionImportError
+          ? error(cause.message, cause.status)
+          : error('Importazione interrotta: controlla il foglio Update.');
+      }
+    }
     const isPuntiWorkbook = workbook.worksheets.some((sheet) =>
       ['studenti', 'onepiece'].includes(key(sheet.name)),
     );
-    if (mode !== 'update' && isPuntiWorkbook) {
+    if (isPuntiWorkbook) {
       try {
         const imported = await importPuntiWorkbook(database(), workbook, 'Punti.xlsx');
         return NextResponse.json({
@@ -83,10 +97,7 @@ export async function POST(
         );
       }
     }
-    const accepted =
-      mode === 'update'
-        ? ['update']
-        : ['rotte', 'ciurme', 'taglie', 'ruoli', 'stagione1', 'stagione2'];
+    const accepted = ['rotte', 'ciurme', 'taglie', 'ruoli', 'stagione1', 'stagione2'];
     const counts: Record<string, number> = {};
     try {
       await transaction(async () => {
@@ -96,7 +107,6 @@ export async function POST(
             .slice(1)
             .map((x) => String(x ?? ''));
           let count = 0;
-          const updateDays: Daily[] = [];
           for (let index = 2; index <= sheet.rowCount; index++) {
             const row = sheet.getRow(index);
             const obj: Record<string, unknown> = {};
@@ -161,73 +171,6 @@ export async function POST(
                   : undefined;
               if (pirate && role) await run('UPDATE users SET roles=? WHERE id=?', role, pirate.id);
             }
-            if (type === 'update') {
-              const email = val(obj, 'mail', 'email'),
-                pirateName = val(obj, 'pirata', 'nome'),
-                date = val(obj, 'data');
-              const pirate = email
-                ? await one<User>('SELECT * FROM users WHERE email=?', email)
-                : pirateName
-                  ? (
-                      await all<User>(
-                        "SELECT * FROM users WHERE (last_name || ' ' || first_name)=? OR (first_name || ' ' || last_name)=?",
-                        pirateName,
-                        pirateName,
-                      )
-                    )[0]
-                  : undefined;
-              if (pirate && isISODate(date))
-                updateDays.push({
-                  id: index,
-                  date,
-                  user_id: pirate.id,
-                  subject: '',
-                  presence: val(obj, 'presenza') || 'P',
-                  phone: val(obj, 'telefono') || '',
-                  bug: Number(val(obj, 'bug') || 0),
-                  anxiety: Number(val(obj, 'ansia') || 0),
-                  mystery: Number(val(obj, 'mistero') || 0),
-                  weapon: '',
-                  multiverse: '',
-                  multiverse_points: 0,
-                  fruit_points: Number(val(obj, 'frutti', 'punti frutti') || 0),
-                  fruit_note: val(obj, 'note'),
-                  imported_points_offset: 0,
-                  updated_at: '',
-                });
-            }
-          }
-          // Legacy imports replace only the general register. Named lessons
-          // saved on the same date must remain untouched.
-          for (const day of unifiedDaily(updateDays)) {
-            const previous = unifiedDaily(
-              await all<Daily>(
-                "SELECT * FROM daily WHERE date=? AND user_id=? AND subject=''",
-                day.date,
-                day.user_id,
-              ),
-            )[0];
-            await run(
-              "DELETE FROM daily WHERE date=? AND user_id=? AND subject=''",
-              day.date,
-              day.user_id,
-            );
-            await run(
-              "INSERT INTO daily(date,user_id,subject,presence,phone,bug,anxiety,mystery,weapon,multiverse,multiverse_points,fruit_points,fruit_note,imported_points_offset) VALUES(?,?,'',?,?,?,?,?,?,?,?,?,?,?)",
-              day.date,
-              day.user_id,
-              day.presence,
-              day.phone,
-              day.bug,
-              day.anxiety,
-              day.mystery,
-              previous?.weapon || '',
-              previous?.multiverse || '',
-              previous?.multiverse_points || 0,
-              day.fruit_points,
-              day.fruit_note,
-              day.imported_points_offset || 0,
-            );
           }
           counts[sheet.name] = count;
         }
@@ -236,7 +179,7 @@ export async function POST(
       return error('Importazione interrotta: controlla il formato del file.');
     }
     if (!Object.keys(counts).length)
-      return error(`Nessun foglio riconosciuto per ${mode === 'update' ? 'Update' : 'Dettagli'}.`);
+      return error('Nessun foglio riconosciuto per Dettagli.');
     return NextResponse.json({
       ok: true,
       counts,

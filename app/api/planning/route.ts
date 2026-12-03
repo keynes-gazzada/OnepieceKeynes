@@ -5,6 +5,7 @@ import { isISODate } from '@/lib/dates';
 import { isSameOrigin } from '@/lib/security';
 import { importPuntiWorkbook } from '@/lib/punti-import';
 import { importKey, parsePlanningSheet, parseStudentsSheet } from '@/lib/planning-import';
+import { importPlanningSection, planningRowVersion, SectionImportError } from '@/lib/section-import';
 import { graduatingStudents } from '@/lib/annual-roster';
 import {
   isPlanningKind,
@@ -58,9 +59,14 @@ export async function GET(request: NextRequest) {
             ['entry', 'Entrata'],
             ['exit', 'Uscita'],
           ];
-    sheet.addRow(fields.map((field) => field[1]));
-    for (const row of await rows(kind))
-      sheet.addRow(fields.map(([name]) => row.values[name] || ''));
+    sheet.addRow([
+      ...fields.map((field) => field[1]),
+      ...(kind === 'planning' ? ['ID riga', 'Versione riga'] : []),
+    ]);
+    for (const row of await rows(kind)) {
+      const values = fields.map(([name]) => row.values[name] || '');
+      sheet.addRow(kind === 'planning' ? [...values, row.id, planningRowVersion(row.version)] : values);
+    }
     sheet.getRow(1).font = { bold: true };
     sheet.columns.forEach((column) => {
       column.width = 22;
@@ -115,6 +121,10 @@ export async function POST(request: NextRequest) {
     try {
       if (annual && (kind !== 'workbook' || !students))
         return fail('Per l’importazione annuale serve il foglio Studenti.');
+      if (isPlanningKind(kind)) {
+        const result = await importPlanningSection(form, book, kind);
+        return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
+      }
       const studentRows = students ? parseStudentsSheet(students) : [];
       const count = (planning ? parsePlanningSheet(planning).length : 0) + studentRows.length;
       if (!count) return fail('Il file non contiene righe da importare.');
@@ -148,8 +158,6 @@ export async function POST(request: NextRequest) {
           return fail('Elenco degli studenti non valido.');
       }
       const result = await importPuntiWorkbook(database(), book, 'Punti.xlsx', false, {
-        students: kind !== 'planning',
-        planning: kind !== 'students',
         points: false,
         graduatedIds,
       });
@@ -164,6 +172,7 @@ export async function POST(request: NextRequest) {
         },
       });
     } catch (error) {
+      if (error instanceof SectionImportError) return fail(error.message, error.status);
       const message = error instanceof Error ? error.message : '';
       return fail(
         /^(Planning|Studenti|Il foglio)/.test(message)

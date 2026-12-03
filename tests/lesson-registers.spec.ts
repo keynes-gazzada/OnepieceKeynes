@@ -1,3 +1,4 @@
+import { confirmSectionUpload } from './confirm-section-upload';
 import { expect, test } from '@playwright/test';
 import ExcelJS from 'exceljs';
 import { dailyPoints } from '../lib/point-rules';
@@ -115,16 +116,14 @@ test('general Excel updates and offsets never replace or discount named lessons'
   for (let attempt = 0; attempt < 2; attempt++) {
     expect(
       (
-        await request.post('/api/admin/upload', {
-          multipart: {
+        await confirmSectionUpload(request, '/api/admin/upload', {
             mode: 'update',
             file: {
               name: 'Update.xlsx',
               mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
               buffer: Buffer.from(await update.xlsx.writeBuffer()),
             },
-          },
-        })
+          })
       ).status(),
     ).toBe(200);
     expect(await total()).toBe(before + 319);

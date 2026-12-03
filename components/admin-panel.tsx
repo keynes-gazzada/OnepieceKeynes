@@ -1,12 +1,11 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DataSection, SectionExcelUpload } from './section-excel-upload';
 import {
   ArrowRight,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  CloudUpload,
-  FileSpreadsheet,
   Plus,
   Save,
   Settings2,
@@ -170,7 +169,7 @@ export function AdminPanel({
   const registryReady = !!cls && !!subject && loadedKey === loadKey;
   const registryWritable = registryReady;
   const [modal, setModal] = useState<
-      'upload' | 'multiverse' | 'grade' | 'users' | 'routes' | 'mysteries' | null
+      'multiverse' | 'grade' | 'users' | 'routes' | 'mysteries' | null
     >(null),
     [selected, setSelected] = useState<number | null>(null);
   const [message, setMessage] = useState(''),
@@ -657,11 +656,14 @@ export function AdminPanel({
           {managementMessage}
         </p>
       ) : null}
-      <section className="registry-section">
+      <DataSection
+        className="registry-section"
+        titleId="narration-title"
+        header={
         <div className="registry-heading">
           <div>
             <span className="section-index">Registro della lezione</span>
-            <h2>{cls ? `Registro punti · ${cls}` : 'Registro punti'}</h2>
+            <h2 id="narration-title">{cls ? `Registro punti · ${cls}` : 'Registro punti'}</h2>
             <p>
               {new Date(date + 'T12:00:00').toLocaleDateString('it-IT', {
                 day: 'numeric',
@@ -715,6 +717,19 @@ export function AdminPanel({
             </select>
           </label>
         </div>
+        }
+        upload={
+          <SectionExcelUpload
+            label="Narrazione"
+            endpoint="/api/admin/upload"
+            field="mode"
+            value="update"
+            description="Il foglio Update aggiorna il registro generale per data e studente. Conserva le righe fuori dal file, le lezioni per materia, i voti e lo storico."
+            disabled={busy || autoSaving || dirtyIds.size > 0}
+            onImported={refreshScores}
+          />
+        }
+      >
         <div className="admin-toolbar">
         <div className="admin-filters">
           <strong>Filtri</strong>
@@ -1081,7 +1096,7 @@ export function AdminPanel({
             </table>
           </div>
         </fieldset>
-      </section>
+      </DataSection>
       {modal === 'mysteries' ? (
         <Modal title="Misteri" onClose={() => setModal(null)}>
           <section className="admin-mysteries" id="admin-mysteries">
@@ -1587,70 +1602,6 @@ export function AdminPanel({
           onChanged={refreshScores}
         />
       ) : null}
-      {modal === 'upload' ? <UploadModal onClose={() => setModal(null)} /> : null}
     </>
-  );
-}
-function UploadModal({ onClose }: { onClose: () => void }) {
-  const [file, setFile] = useState<File | null>(null),
-    [mode, setMode] = useState('details'),
-    [busy, setBusy] = useState(false),
-    [message, setMessage] = useState('');
-  return (
-    <Modal title="Upload dati" onClose={onClose}>
-      <p>
-        Carica un file .xlsx. <strong>Dettagli</strong> importa anche i fogli Studenti e One Piece,
-        oltre a Rotte, Ciurme, Taglie, Ruoli e Stagioni 1–2. <strong>Update</strong> importa solo il
-        foglio Update.
-      </p>
-      <div className="upload-options">
-        <label>
-          <input type="radio" checked={mode === 'details'} onChange={() => setMode('details')} />{' '}
-          Dettagli
-        </label>
-        <label>
-          <input type="radio" checked={mode === 'update'} onChange={() => setMode('update')} />{' '}
-          Update
-        </label>
-      </div>
-      <label className="upload-drop">
-        <FileSpreadsheet size={30} />
-        <span>{file?.name || 'Seleziona il file .xlsx'}</span>
-        <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-      </label>
-      {message ? (
-        <p role="status" className="admin-message">
-          {message}
-        </p>
-      ) : null}
-      <button
-        className="button navy"
-        disabled={!file || busy}
-        onClick={async () => {
-          if (!file) return;
-          setBusy(true);
-          const form = new FormData();
-          form.append('file', file);
-          form.append('mode', mode);
-          try {
-            const res = await fetch('/api/admin/upload', { method: 'POST', body: form });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error);
-            setMessage(
-              `Importate ${Object.entries(data.counts)
-                .map(([name, n]) => `${n} righe da ${name}`)
-                .join(', ')}. ${data.warning}`,
-            );
-          } catch (e) {
-            setMessage((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <CloudUpload size={17} />
-        {busy ? 'Caricamento…' : 'Carica file'}
-      </button>
-    </Modal>
   );
 }

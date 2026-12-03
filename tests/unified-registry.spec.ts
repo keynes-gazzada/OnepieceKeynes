@@ -1,3 +1,4 @@
+import { confirmSectionUpload } from './confirm-section-upload';
 import { expect, test } from '@playwright/test';
 import ExcelJS from 'exceljs';
 import { join } from 'node:path';
@@ -69,32 +70,28 @@ test('legacy imports keep exact balances and reject edits without a subject', as
   ]);
   expect(
     (
-      await request.post('/api/admin/upload', {
-        multipart: {
+      await confirmSectionUpload(request, '/api/admin/upload', {
           mode: 'update',
           file: {
             name: 'Legacy.xlsx',
             mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             buffer: Buffer.from(await book.xlsx.writeBuffer()),
           },
-        },
-      })
+        })
     ).status(),
   ).toBe(200);
   expect(await total()).toBe(before + 46);
   const data = await (await request.get(`/api/data?date=${date}`)).json();
   const row = data.daily.find((r: Daily) => r.user_id === 2);
   expect(row).toMatchObject({ bug: 3, fruit_points: 16, presence: 'A+', subject: '' });
-  const again = await request.post('/api/admin/upload', {
-    multipart: {
+  const again = await confirmSectionUpload(request, '/api/admin/upload', {
       mode: 'update',
       file: {
         name: 'Legacy.xlsx',
         mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         buffer: Buffer.from(await book.xlsx.writeBuffer()),
       },
-    },
-  });
+    });
   expect(again.status()).toBe(200);
   expect(await total()).toBe(before + 46);
   for (let attempt = 0; attempt < 2; attempt++) {

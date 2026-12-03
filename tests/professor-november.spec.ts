@@ -1,3 +1,4 @@
+import { confirmSectionUpload } from './confirm-section-upload';
 import { expect, test } from '@playwright/test';
 import ExcelJS from 'exceljs';
 const credentials = { email: 'narratore@demo.local', password: 'Demo1234!' };
@@ -9,16 +10,14 @@ test('a lesson with no class imports and remains editable', async ({ page }) => 
     ['Data', 'Classe', 'Disciplina', 'Codocente', 'Argomento', 'Note'],
     ['2028-06-05', '', '', '', 'Sostituzione', '3BI'],
   ]);
-  const response = await page.request.post('/api/planning', {
-    multipart: {
+  const response = await confirmSectionUpload(page.request, '/api/planning', {
       kind: 'planning',
       file: {
         name: 'Planning.xlsx',
         mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         buffer: Buffer.from(await book.xlsx.writeBuffer()),
       },
-    },
-  });
+    });
   expect(response.ok()).toBeTruthy();
   const data = await (await page.request.get('/api/planning')).json();
   const row = data.planning.find((r: any) => r.values.topic === 'Sostituzione');

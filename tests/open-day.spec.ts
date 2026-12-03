@@ -46,25 +46,32 @@ test('planning supports editing and an Excel round trip', async ({ page }) => {
   await panel.getByLabel('Argomento', { exact: true }).fill('Reti');
   await panel.getByRole('button', { name: 'Salva riga' }).click();
   await expect(panel.locator('tbody')).toContainText('Reti');
-  await panel
-    .getByRole('button', { name: /Modifica riga/ })
-    .first()
-    .click();
-  await panel.getByLabel('Argomento', { exact: true }).fill('Reti e protocolli');
-  await panel.getByRole('button', { name: 'Salva riga' }).click();
+  const lesson = panel.locator('tbody tr').filter({
+    has: page.getByRole('button', { name: 'Reti', exact: true }),
+  });
+  await lesson.getByRole('button', { name: 'Reti', exact: true }).click();
+  await panel.getByLabel(/^Argomento riga /).fill('Reti e protocolli');
+  await panel.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(panel.locator('tbody')).toContainText('Reti e protocolli');
   const exported = await page.request.get('/api/planning?export=1&kind=planning');
   expect(exported.ok()).toBeTruthy();
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load((await exported.body()) as never);
-  expect(workbook.getWorksheet('Planning')?.getRow(2).getCell(5).text).toBe('Reti e protocolli');
+  const buffer = await exported.body();
+  await workbook.xlsx.load(buffer as never);
+  const sheet = workbook.getWorksheet('Planning')!;
+  expect(sheet.getColumn(5).values).toContain('Reti e protocolli');
+  const count = await panel.locator('tbody tr').count();
   await panel.getByLabel('Importa Excel Planning').setInputFiles({
     name: 'planning.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: await exported.body(),
+    buffer,
   });
-  await expect(panel.getByRole('status')).toHaveText('1 righe importate.');
-  await expect(panel.locator('tbody tr')).toHaveCount(2);
+  const preview = panel.getByRole('region', { name: 'Anteprima importazione Planning' });
+  await expect(preview.getByText('0 da aggiungere')).toBeVisible();
+  await expect(preview.getByText(`${sheet.rowCount - 1} già identiche`)).toBeVisible();
+  await preview.getByRole('button', { name: 'Conferma importazione' }).click();
+  await expect(panel.getByText('Importazione completata.')).toBeVisible();
+  await expect(panel.locator('tbody tr')).toHaveCount(count);
   const bad = await page.request.post('/api/planning', {
     multipart: {
       kind: 'students',

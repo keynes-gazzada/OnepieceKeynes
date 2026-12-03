@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Download, FileUp, Plus, Trash2 } from 'lucide-react';
 import { Modal } from './interactive';
+import { DataSection, SectionExcelUpload } from './section-excel-upload';
 import {
   planningFields,
   type PlanningKind,
@@ -176,67 +177,48 @@ function PlanningTable({
       </form>
     ) : null;
   return (
-    <section className="planning-section" aria-labelledby={`${kind}-title`}>
-      <div className="planning-header">
-        <div>
-          <h2 id={`${kind}-title`}>{label}</h2>
-          <p>
-            {rows.length} {rows.length === 1 ? 'riga' : 'righe'}
-          </p>
-        </div>
-        <button
-          className="button navy small"
-          type="button"
-          onClick={() => {
-            setValues(empty(kind));
-            setEditing('new');
-            setEditingVersion(null);
-            setMessage('');
-          }}
-        >
-          <Plus size={16} /> Aggiungi riga
-        </button>
-      </div>
-      <div className="planning-tools">
-        <a className="button outline small" href={`/api/planning?export=1&kind=${kind}`}>
-          <Download size={16} /> Scarica Excel / modello
-        </a>
-        <label className="button outline small planning-upload">
-          <FileUp size={16} /> Importa Excel
-          <input
-            type="file"
-            accept=".xlsx"
-            disabled={busy}
-            aria-label={`Importa Excel ${label}`}
-            onChange={async (event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (!file) return;
-              const form = new FormData();
-              form.set('kind', kind);
-              form.set('file', file);
-              setBusy(true);
+    <DataSection
+      titleId={`${kind}-title`}
+      header={
+        <div className="planning-header">
+          <div>
+            <h2 id={`${kind}-title`}>{label}</h2>
+            <p>
+              {rows.length} {rows.length === 1 ? 'riga' : 'righe'}
+            </p>
+          </div>
+          <button
+            className="button navy small"
+            type="button"
+            onClick={() => {
+              setValues(empty(kind));
+              setEditing('new');
+              setEditingVersion(null);
               setMessage('');
-              try {
-                const response = await fetch('/api/planning', { method: 'POST', body: form });
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error);
-                await reload();
-                setMessage(`${result.count} righe importate.`);
-              } catch (error) {
-                setMessage((error as Error).message);
-              } finally {
-                setBusy(false);
-              }
             }}
-          />
-        </label>
-      </div>
-      <p className="planning-hint">
-        {kind === 'planning'
-          ? 'L’importazione aggiunge le righe delle lezioni.'
-          : 'L’importazione aggiorna il registro e le schede degli studenti già presenti.'}
-      </p>
+          >
+            <Plus size={16} /> Aggiungi riga
+          </button>
+        </div>
+      }
+      upload={
+        <SectionExcelUpload
+          label={label}
+          endpoint="/api/planning"
+          field="kind"
+          value={kind}
+          onImported={reload}
+          disabled={busy}
+          description={kind === 'planning'
+            ? 'Il foglio Planning aggiorna le lezioni tramite ID riga o data, classe, materia e codocente. Le lezioni fuori dal file restano in tabella.'
+            : 'Il foglio Studenti aggiorna le schede e sincronizza gli account e le ciurme. Conserva gli studenti fuori dal file, i voti e lo storico.'}
+        >
+          <a className="button outline small" href={`/api/planning?export=1&kind=${kind}`}>
+            <Download size={16} /> Scarica Excel / modello
+          </a>
+        </SectionExcelUpload>
+      }
+    >
       <p className="planning-hint">Scorri la tabella lateralmente per vedere tutte le colonne.</p>
       {message ? (
         <p role="status" className="admin-message">
@@ -401,7 +383,7 @@ function PlanningTable({
           </button>
         </nav>
       ) : null}
-    </section>
+    </DataSection>
   );
 }
 
