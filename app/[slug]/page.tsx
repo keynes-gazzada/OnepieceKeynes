@@ -395,11 +395,13 @@ export default async function Page({
     );
     const selected = route ? routes.find((r) => r.year === year && r.ordinal === route) : null;
     const sameYear = routes.filter((r) => r.year === year);
-    const rankings = selected
+    const allRankings = selected
       ? await leaderboardForRange(cls, selected.start_date, selected.end_date)
       : year && sameYear.length
         ? await leaderboardForRange(cls, sameYear[0].start_date, sameYear.at(-1)!.end_date)
         : await leaderboard(cls);
+    const search = typeof query.cerca === 'string' ? query.cerca.trim().slice(0, 100) : '';
+    const rankings = search ? allRankings.filter((student) => `${student.last_name} ${student.first_name}`.toLocaleLowerCase('it-IT').includes(search.toLocaleLowerCase('it-IT'))) : allRankings;
     const crews = await all<Crew>(
       cls ? 'SELECT * FROM crews WHERE class_code=?' : 'SELECT * FROM crews',
       ...(cls ? [cls] : []),
@@ -425,6 +427,7 @@ export default async function Page({
             year={year}
             route={route}
             admin={user.role === 'admin'}
+            search={search}
           />
         </div>
         {cls && !routes.length ? (
@@ -447,10 +450,10 @@ export default async function Page({
                 {crews
                   .map((crew) => ({
                     ...crew,
-                    total: rankings
+                    total: allRankings
                       .filter((student) => student.crew_id === crew.id)
                       .reduce((sum, student) => sum + student.score, 0),
-                    count: rankings.filter((student) => student.crew_id === crew.id).length,
+                    count: allRankings.filter((student) => student.crew_id === crew.id).length,
                   }))
                   .filter((crew) => crew.count > 0)
                   .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'it'))
@@ -484,20 +487,15 @@ export default async function Page({
             <small>{rankings.length} pirati</small>
           </div>
           {rankings.length ? (
-            rankings.map((p, i) => {
+            rankings.map((p) => {
               const crew = crews.find((c) => c.id === p.crew_id);
               return (
-                <div key={p.id} className={`leader-row ${i < 3 ? 'top-three' : ''}`}>
+                <div key={p.id} className={`leader-row ${p.position <= 3 ? 'top-three' : ''}`}
+                  style={crew?.flag?.startsWith('/images/') ? { backgroundImage: `linear-gradient(rgba(247, 231, 195, .9), rgba(247, 231, 195, .9)), url("${encodeURI(crew.flag)}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
                   <span className="rank">{String(p.position).padStart(2, '0')}</span>
                   <Bounty firstName={p.first_name} lastName={p.last_name} score={p.score} compact />
                   <div className="leader-name">
-                    <strong>
-                      {user.role === 'admin' ? (
-                        <LeaderboardStudent student={p} />
-                      ) : (
-                        `${p.last_name} ${p.first_name}`
-                      )}
-                    </strong>
+                    {user.role === 'admin' ? <LeaderboardStudent student={p} /> : null}
                     <span>
                       {p.class_code} · {crew?.name || 'Senza ciurma'}
                     </span>

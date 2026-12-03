@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { StudentPointsDialog } from './admin-management';
 import type { User, Route } from '@/lib/db';
@@ -11,6 +12,7 @@ export function LeaderboardFilters({
   year,
   route,
   admin,
+  search,
 }: {
   classes: string[];
   routes: Route[];
@@ -18,6 +20,7 @@ export function LeaderboardFilters({
   year: number;
   route: number;
   admin: boolean;
+  search: string;
 }) {
   return (
     <form action="/viaggio" className="inline-filters">
@@ -69,6 +72,11 @@ export function LeaderboardFilters({
             </option>
           ))}
       </select>
+      <label>
+        Cerca studente
+        <input type="search" name="cerca" defaultValue={search} maxLength={100} />
+      </label>
+      <a className="button outline small" href="/viaggio">Azzera filtri</a>
       <button type="submit" className="button small navy">
         Applica
       </button>
@@ -84,14 +92,14 @@ export function LeaderboardStudent({ student }: { student: User }) {
       <button type="button" className="leader-student-link" onClick={() => setOpen(true)}>
         {student.last_name} {student.first_name}
       </button>
-      {open ? (
+      {open ? createPortal(
         <StudentPointsDialog
           student={student}
           date={new Date().toLocaleDateString('en-CA')}
           admin
           onClose={() => setOpen(false)}
           onChanged={() => router.refresh()}
-        />
+        />, document.body
       ) : null}
     </>
   );

@@ -281,6 +281,7 @@ function PlanningTable({
             }
           />
         </label>
+        <button type="button" className="button outline small" onClick={() => { setSearch(''); setPage(0); }}>Azzera ricerca</button>
         <span>
           {filtered.length} {filtered.length === 1 ? 'riga trovata' : 'righe trovate'}
         </span>

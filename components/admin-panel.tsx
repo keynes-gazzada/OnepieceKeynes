@@ -141,6 +141,7 @@ export function AdminPanel({
   const [routeClass, setRouteClass] = useState(initialClass);
   const [routeMessage, setRouteMessage] = useState('');
   const [userSearch, setUserSearch] = useState('');
+  const [registrySearch, setRegistrySearch] = useState('');
   const [userStatus, setUserStatus] = useState('all');
   const [roleDrafts, setRoleDrafts] = useState<Record<number, string>>({});
   const [managementMessage, setManagementMessage] = useState('');
@@ -326,7 +327,8 @@ export function AdminPanel({
         return totals[user.id] ?? 0;
     }
   }
-  const sortedMembers = [...filtered].sort((a, b) => {
+  const registryFiltered = filtered.filter((user) => `${user.last_name} ${user.first_name}`.toLocaleLowerCase('it-IT').includes(registrySearch.trim().toLocaleLowerCase('it-IT')));
+  const sortedMembers = [...registryFiltered].sort((a, b) => {
     const first = sortValue(a),
       second = sortValue(b);
     const difference =
@@ -737,6 +739,8 @@ export function AdminPanel({
         <div className="admin-toolbar">
         <div className="admin-filters">
           <strong>Filtri</strong>
+          <label>Cerca studente<input type="search" value={registrySearch} onChange={(event) => setRegistrySearch(event.target.value)} /></label>
+          <button type="button" className="button outline small" onClick={() => { setRegistrySearch(''); setCrew(''); }}>Azzera ricerca e ciurma</button>
           <label>
             Data
             <input
@@ -845,7 +849,7 @@ export function AdminPanel({
                           className="registry-grade-action"
                           aria-label="Inserisci voti della classe"
                           title="Inserisci voti della classe"
-                          disabled={!cls || !filtered.length || !registryReady}
+                          disabled={!cls || !registryFiltered.length || !registryReady}
                           onClick={() => setBulkGradesOpen(true)}
                         >
                           <Plus size={16} aria-hidden="true" />
@@ -855,11 +859,11 @@ export function AdminPanel({
                         <select
                           aria-label="Imposta presenza per il gruppo"
                           value=""
-                          disabled={busy || !registryWritable || !filtered.length}
+                          disabled={busy || !registryWritable || !registryFiltered.length}
                           onChange={(event) => {
                             const presence = event.target.value;
                             if (!presence) return;
-                            const ids = new Set(filtered.map((user) => user.id));
+                            const ids = new Set(registryFiltered.map((user) => user.id));
                             setRows((current) => current.map((row) =>
                               ids.has(row.user_id)
                                 ? { ...row, presence, phone: presence === 'P' ? row.phone : '' }
@@ -884,10 +888,10 @@ export function AdminPanel({
                               ? 'Seleziona tutte le presenze'
                               : 'Seleziona tutti i telefoni'
                           }
-                          disabled={busy || !registryWritable || !filtered.length}
+                          disabled={busy || !registryWritable || !registryFiltered.length}
                           checked={
-                            !!filtered.length &&
-                            filtered.every(
+                            !!registryFiltered.length &&
+                            registryFiltered.every(
                               (u) =>
                                 (key === 'phone' && ['A', 'A+'].includes(rows.find((r) => r.user_id === u.id)?.presence || '')) ||
                                 rows.find((r) => r.user_id === u.id)?.[key] ===
@@ -896,18 +900,18 @@ export function AdminPanel({
                           }
                           ref={(node) => {
                             if (node) {
-                              const count = filtered.filter(
+                              const count = registryFiltered.filter(
                                 (u) =>
                                   (key === 'phone' && ['A', 'A+'].includes(rows.find((r) => r.user_id === u.id)?.presence || '')) ||
                                   rows.find((r) => r.user_id === u.id)?.[key] ===
                                   (key === 'presence' ? 'P' : '+'),
                               ).length;
-                              node.indeterminate = count > 0 && count < filtered.length;
+                              node.indeterminate = count > 0 && count < registryFiltered.length;
                             }
                           }}
                           onChange={(e) => {
                             const value = e.target.checked ? (key === 'presence' ? 'P' : '+') : '';
-                            const ids = new Set(filtered.map((u) => u.id));
+                            const ids = new Set(registryFiltered.map((u) => u.id));
                             setRows((old) =>
                               old.map((row) =>
                                 ids.has(row.user_id)
