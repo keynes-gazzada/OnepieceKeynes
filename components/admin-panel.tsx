@@ -134,7 +134,7 @@ export function AdminPanel({
   const [secrets, setSecrets] = useState(mysteries);
   const [visibleSecretIds, setVisibleSecretIds] = useState<Set<number>>(() => new Set());
   const [newMystery, setNewMystery] = useState({ title: '', description: '' });
-  const [date, setDate] = useState(() => initialDate || new Date().toLocaleDateString('en-CA'));
+  const [date, setDate] = useState(() => initialDate || new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' }));
   const [subject, setSubject] = useState(() => registrySubject(initialSubject) || '');
   const [managedRoutes, setManagedRoutes] = useState(routes);
   const [routeYear, setRouteYear] = useState('');
@@ -360,7 +360,11 @@ export function AdminPanel({
       patch.mystery !== undefined && member?.crew_id
         ? members.filter((user) => user.crew_id === member.crew_id).map((user) => user.id)
         : [id];
-    setRows((old) => old.map((r) => (ids.includes(r.user_id) ? { ...r, ...patch } : r)));
+    setRows((old) => old.map((r) => {
+      if (!ids.includes(r.user_id)) return r;
+      const next = { ...r, ...patch };
+      return next.presence === 'A' || next.presence === 'A+' ? { ...next, phone: '' } : next;
+    }));
     setDirtyIds((old) => new Set([...old, ...ids]));
     setAutoError('');
   }
@@ -847,6 +851,30 @@ export function AdminPanel({
                           <Plus size={16} aria-hidden="true" />
                         </button>
                       ) : null}
+                      {key === 'presence' ? (
+                        <select
+                          aria-label="Imposta presenza per il gruppo"
+                          value=""
+                          disabled={busy || !registryWritable || !filtered.length}
+                          onChange={(event) => {
+                            const presence = event.target.value;
+                            if (!presence) return;
+                            const ids = new Set(filtered.map((user) => user.id));
+                            setRows((current) => current.map((row) =>
+                              ids.has(row.user_id)
+                                ? { ...row, presence, phone: presence === 'P' ? row.phone : '' }
+                                : row,
+                            ));
+                            setDirtyIds((current) => new Set([...current, ...ids]));
+                            setAutoError('');
+                          }}
+                        >
+                          <option value="">Imposta gruppo</option>
+                          <option value="P">Presente</option>
+                          <option value="A">Assente</option>
+                          <option value="A+">Assente A+</option>
+                        </select>
+                      ) : null}
                       {key === 'presence' || key === 'phone' ? (
                         <input
                           type="checkbox"
@@ -861,6 +889,7 @@ export function AdminPanel({
                             !!filtered.length &&
                             filtered.every(
                               (u) =>
+                                (key === 'phone' && ['A', 'A+'].includes(rows.find((r) => r.user_id === u.id)?.presence || '')) ||
                                 rows.find((r) => r.user_id === u.id)?.[key] ===
                                 (key === 'presence' ? 'P' : '+'),
                             )
@@ -869,6 +898,7 @@ export function AdminPanel({
                             if (node) {
                               const count = filtered.filter(
                                 (u) =>
+                                  (key === 'phone' && ['A', 'A+'].includes(rows.find((r) => r.user_id === u.id)?.presence || '')) ||
                                   rows.find((r) => r.user_id === u.id)?.[key] ===
                                   (key === 'presence' ? 'P' : '+'),
                               ).length;
@@ -880,7 +910,9 @@ export function AdminPanel({
                             const ids = new Set(filtered.map((u) => u.id));
                             setRows((old) =>
                               old.map((row) =>
-                                ids.has(row.user_id) ? { ...row, [key]: value } : row,
+                                ids.has(row.user_id)
+                                  ? { ...row, [key]: key === 'phone' && ['A', 'A+'].includes(row.presence) ? '' : value }
+                                  : row,
                               ),
                             );
                             setDirtyIds((old) => new Set([...old, ...ids]));
@@ -968,7 +1000,7 @@ export function AdminPanel({
                       <td>
                         <select
                           aria-label={`Telefono di ${u.first_name}`}
-                          disabled={busy || !registryWritable}
+                          disabled={busy || !registryWritable || ['A', 'A+'].includes(r.presence)}
                           value={r.phone}
                           onChange={(e) => change(u.id, { phone: e.target.value })}
                         >

@@ -622,7 +622,9 @@ export default async function Page({
           initialClass={cls}
           initialSubject={typeof query.materia === 'string' ? query.materia : undefined}
           initialDate={
-            typeof query.data === 'string' && isISODate(query.data) ? query.data : undefined
+            typeof query.data === 'string' && isISODate(query.data)
+              ? query.data
+              : new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' })
           }
           settings={settings}
           users={users}

@@ -295,7 +295,7 @@ export async function POST(
             rules,
           )[0];
           const importedOffset = previous?.imported_points_offset ?? 0;
-          const phone = String(r.phone) === '+' ? '+' : '';
+          const phone = presence !== 'A' && presence !== 'A+' && String(r.phone) === '+' ? '+' : '';
           const bug = Number(r.bug || 0),
             anxiety = Number(r.anxiety || 0),
             mystery = r.mystery ? 1 : 0,
