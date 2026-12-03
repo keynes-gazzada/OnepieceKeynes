@@ -3,11 +3,49 @@ import { all, one, run, transaction, type User, type Grade, type Route } from '.
 import { isISODate } from './dates';
 import { scoringSettings, saveScoringSettings, validScoring } from './scoring-settings';
 import { planningSheet } from './planning';
+import { registrySubject } from './registry-lessons';
 
 const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 const positiveId = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 export async function manageAdmin(action: string, body: Record<string, unknown>, actor: User) {
+  if (action === 'mystery-award') {
+    const userId = body.user_id;
+    const date = typeof body.date === 'string' ? body.date : '';
+    const subject = registrySubject(body.subject);
+    if (!positiveId(userId) || !isISODate(date) || !subject || typeof body.awarded !== 'boolean')
+      return fail('Studente, data o materia non validi.');
+    const legacy = subject === 'TPSIT' ? 'TePi' : subject;
+    const createdIds = await transaction(async () => {
+      const created: number[] = [];
+      const student = await one<{ crew_id: number | null }>(
+        "SELECT crew_id FROM users WHERE id=? AND role='student'", userId,
+      );
+      if (!student) throw new Error('Studente non valido.');
+      const members = student.crew_id
+        ? await all<{ id: number }>("SELECT id FROM users WHERE crew_id=? AND role='student'", student.crew_id)
+        : [{ id: userId }];
+      for (const member of members) {
+        const existing = await all<{ id: number }>(
+          'SELECT id FROM daily WHERE date=? AND user_id=? AND subject IN (?,?)',
+          date, member.id, subject, legacy,
+        );
+        if (existing.length > 1) throw new Error('Registri storici duplicati.');
+        if (existing.length) {
+          for (const row of existing)
+            await run('UPDATE daily SET mystery=? WHERE id=?', body.awarded ? 1 : 0, row.id);
+        } else if (body.awarded) {
+          await run(
+            "INSERT INTO daily(date,user_id,subject,presence,phone,mystery) VALUES(?,?,?,'P','',1) ON CONFLICT(date,user_id,subject) DO UPDATE SET mystery=1",
+            date, member.id, subject,
+          );
+          created.push(member.id);
+        }
+      }
+      return created;
+    });
+    return NextResponse.json({ ok: true, createdIds });
+  }
   if (action === 'clue-award') {
     const userId = body.user_id;
     const date = typeof body.date === 'string' ? body.date : '';

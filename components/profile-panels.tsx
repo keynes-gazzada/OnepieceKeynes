@@ -185,8 +185,10 @@ export function ProfilePanels({
             <div>
               <strong>{used.has(modal) ? 'Potere già usato' : 'Potere disponibile'}</strong>
               <p>
-                Utilizzabile una volta per periodo. Un mistero risolto dalla ciurma può renderlo
-                nuovamente disponibile.
+                {modal === 'Pluton'
+                  ? 'Pluton raddoppia i punti del voto collegato alla prova.'
+                  : `Il registro consente di segnare l’uso di ${modal}.`}{' '}
+                La disponibilità visualizzata considera il periodo e i misteri risolti.
               </p>
             </div>
           </div>

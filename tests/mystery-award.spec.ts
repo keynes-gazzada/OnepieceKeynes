@@ -1,0 +1,33 @@
+import { expect, test } from '@playwright/test';
+
+test('mystery points are managed separately from clues and survive reload', async ({ page }) => {
+  await page.request.post('/api/auth/login', { data: { email: 'narratore@demo.local', password: 'Demo1234!' } });
+  const date = '2035-02-04';
+  await page.goto(`/narratore?classe=3CI&materia=TPSIT&data=${date}`);
+  await expect(page.getByLabel('Presenza di Nami')).toBeEnabled();
+  const total = async () => (await (await page.request.get(`/api/data?date=${date}&totalsOnly=1`)).json()).totals[2];
+  const before = await total();
+  await page.getByRole('button', { name: 'Misteri', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Misteri' });
+  await dialog.getByLabel('Mistero risolto di Nami Rossi').click();
+  await expect(dialog.getByLabel('Mistero risolto di Nami Rossi')).toBeChecked();
+  await expect.poll(total).toBe(before + 2000);
+  await dialog.getByRole('button', { name: 'Chiudi', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Misteri', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Misteri' }).getByLabel('Mistero risolto di Nami Rossi')).toBeChecked();
+  expect(await total()).toBe(before + 2000);
+  await page.getByRole('dialog', { name: 'Misteri' }).getByRole('button', { name: 'Chiudi', exact: true }).click();
+  await page.getByRole('button', { name: 'Indizi di Nami Rossi' }).click();
+  const clue = page.getByRole('dialog');
+  await clue.getByLabel('Descrizione indizio').fill('Indizio sintetico');
+  await clue.getByLabel('Punti per ciascuno').fill('100');
+  await clue.getByRole('button', { name: 'Assegna alla ciurma' }).click();
+  await expect(clue.getByRole('status')).toContainText('Indizio assegnato');
+  await expect.poll(total).toBe(before + 2100);
+  await clue.getByRole('button', { name: 'Chiudi', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Misteri', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Misteri' }).getByLabel('Mistero risolto di Nami Rossi')).toBeChecked();
+  expect(await total()).toBe(before + 2100);
+});

@@ -31,7 +31,7 @@ export const defaultRules: RuleContent[] = [
     id: 'armi-misteri',
     title: 'Armi e misteri',
     description:
-      'Le armi ancestrali si possono usare una volta per periodo: Poseidon offre una domanda aggiuntiva da 200 punti, Pluton raddoppia i punti della prova collegata e Uranus permette di togliere una taglia negativa. Ogni mistero ha quattro indizi e la sua risoluzione assegna 2.000 punti a ciascun membro della ciurma e può rendere nuovamente disponibile un’arma ancestrale.',
+      'Il registro permette di segnare l’uso di Poseidon, Pluton e Uranus. Pluton raddoppia i punti del voto quando viene collegato alla prova. Ogni mistero ha quattro indizi. Il Narratore assegna alla ciurma i punti configurati per la risoluzione e registra separatamente i punti degli indizi.',
     image: '/images/powers/poseidon.svg',
   },
 ];

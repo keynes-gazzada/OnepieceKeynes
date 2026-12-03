@@ -1046,13 +1046,6 @@ export function AdminPanel({
                         <small className="points-chip">{r.anxiety * POINT_RULES.anxiety}</small>
                       </td>
                       <td>
-                        <input
-                          disabled={busy || !registryWritable}
-                          type="checkbox"
-                          aria-label={`mystery di ${u.first_name}`}
-                          checked={r.mystery}
-                          onChange={(e) => change(u.id, { mystery: e.target.checked })}
-                        />
                         <small className="points-chip">{r.mystery ? POINT_RULES.mystery : 0}</small>
                       </td>
                       <td>
@@ -1132,6 +1125,42 @@ export function AdminPanel({
       {modal === 'mysteries' ? (
         <Modal title="Misteri" onClose={() => setModal(null)}>
           <section className="admin-mysteries" id="admin-mysteries">
+            <div className="mystery-awards">
+              <h3>Punti per mistero risolto</h3>
+              <p>Data {date} · {subject || 'Seleziona una materia nel registro'} · {POINT_RULES.mystery} punti per membro della ciurma.</p>
+              {filtered.map((user) => {
+                const row = rows.find((entry) => entry.user_id === user.id);
+                return (
+                  <label key={user.id}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Mistero risolto di ${user.first_name} ${user.last_name}`}
+                      disabled={!registryWritable || busy || mysteryBusy || autoSaving || dirtyIds.size > 0}
+                      checked={!!row?.mystery}
+                      onChange={async (event) => {
+                        const awarded = event.target.checked;
+                        setMysteryBusy(true);
+                        setMysteryMessage('');
+                        try {
+                          const result = await post('mystery-award', { user_id: user.id, date, subject, awarded });
+                          const ids = user.crew_id
+                            ? members.filter((member) => member.crew_id === user.crew_id).map((member) => member.id)
+                            : [user.id];
+                          setRows((current) => current.map((entry) => ids.includes(entry.user_id) ? { ...entry, mystery: awarded, phone: result.createdIds.includes(entry.user_id) ? '' : entry.phone } : entry));
+                          await refreshScores();
+                          setMysteryMessage('Punti del mistero aggiornati.');
+                        } catch (error) {
+                          setMysteryMessage(error instanceof Error ? error.message : 'Salvataggio non riuscito.');
+                        } finally {
+                          setMysteryBusy(false);
+                        }
+                      }}
+                    />
+                    {user.first_name} {user.last_name}
+                  </label>
+                );
+              })}
+            </div>
             <div className="mystery-toggle-list">
               {secrets.map((m) => (
                 <div className="mystery-admin-card" key={m.id}>
