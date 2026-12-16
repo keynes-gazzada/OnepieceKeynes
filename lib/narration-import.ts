@@ -1,5 +1,6 @@
 import type { Cell, Workbook } from 'exceljs';
 import { all, database, run, type Daily, type User } from './database';
+import { describeImportRow, importPreviewLimit } from './import-preview';
 import { isISODate } from './dates';
 import { importKey } from './planning-import';
 import { SectionImportError, sectionImport, type SectionChanges } from './section-import';
@@ -143,7 +144,10 @@ export function importNarrationSection(form: FormData, book: Workbook) {
     const replacesOffset = columns.some(
       ({ field }) => field === 'presence' || field === 'phone' || field === 'mystery',
     );
-    const changes: SectionChanges = { added: 0, updated: 0, unchanged: 0, retained: before.length };
+    const previewRows: NonNullable<SectionChanges['rows']> = [];
+    const changes: SectionChanges = { added: 0, updated: 0, unchanged: 0, retained: before.length, rows: previewRows };
+    const usersById = new Map(users.map((user) => [user.id, user]));
+    const previewFields = columns.map(({ field }) => [field, fields[field][0]] as const);
     const merged = unifiedDaily(incoming).map((day) => {
       const key = identity(day);
       const previous = previousByKey.get(key);
@@ -192,8 +196,15 @@ export function importNarrationSection(form: FormData, book: Workbook) {
             ][index],
         );
       if (unchanged) changes.unchanged++;
-      else if (previous) changes.updated++;
-      else changes.added++;
+      else {
+        if (previous) changes.updated++;
+        else changes.added++;
+        if (preview && previewRows.length < importPreviewLimit) {
+          const user = usersById.get(day.user_id)!;
+          const label = user.last_name + ' ' + user.first_name + ' · ' + day.date;
+          previewRows.push(describeImportRow(label, previous, values, previewFields));
+        }
+      }
       return { day, previous, managed, unchanged };
     });
     if (!preview) {

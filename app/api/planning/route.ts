@@ -4,8 +4,8 @@ import { all, database, one, run, transaction } from '@/lib/database';
 import { isISODate } from '@/lib/dates';
 import { isSameOrigin } from '@/lib/security';
 import { importPuntiWorkbook } from '@/lib/punti-import';
-import { importKey, parsePlanningSheet, parseStudentsSheet } from '@/lib/planning-import';
-import { importPlanningSection, planningRowVersion, SectionImportError } from '@/lib/section-import';
+import { importKey, parsePlanningSheet, parseStudentsSheet, PlanningMergeError, planningRowVersion } from '@/lib/planning-import';
+import { importPlanningSection, SectionImportError } from '@/lib/section-import';
 import { graduatingStudents } from '@/lib/annual-roster';
 import {
   isPlanningKind,
@@ -58,6 +58,7 @@ export async function GET(request: NextRequest) {
             ['lessonHour', 'Ora di lezione'],
             ['entry', 'Entrata'],
             ['exit', 'Uscita'],
+            ['_studentId', 'ID studente'],
           ];
     sheet.addRow([
       ...fields.map((field) => field[1]),
@@ -81,7 +82,7 @@ export async function GET(request: NextRequest) {
     });
   }
   return NextResponse.json(
-    { planning: await rows('planning'), students: await rows('students') },
+    isPlanningKind(kind) ? { [kind]: await rows(kind) } : { planning: await rows('planning'), students: await rows('students') },
     { headers: { 'Cache-Control': 'private, no-store' } },
   );
 }
@@ -126,7 +127,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
       }
       const studentRows = students ? parseStudentsSheet(students) : [];
-      const count = (planning ? parsePlanningSheet(planning).length : 0) + studentRows.length;
+      const count = (planning ? parsePlanningSheet(planning, { includeRowId: true }).length : 0) + studentRows.length;
       if (!count) return fail('Il file non contiene righe da importare.');
       if (annual && !studentRows.length)
         return fail('Il foglio Studenti non può essere vuoto nell’importazione annuale.');
@@ -137,7 +138,7 @@ export async function POST(request: NextRequest) {
             graduating: await graduatingStudents(database(), studentRows),
             count,
             counts: {
-              Planning: planning ? parsePlanningSheet(planning).length : 0,
+              Planning: planning ? parsePlanningSheet(planning, { includeRowId: true }).length : 0,
               Studenti: studentRows.length,
             },
           },
@@ -159,6 +160,7 @@ export async function POST(request: NextRequest) {
       }
       const result = await importPuntiWorkbook(database(), book, 'Punti.xlsx', false, {
         points: false,
+        mergePlanning: true,
         graduatedIds,
       });
       return NextResponse.json({
@@ -172,7 +174,7 @@ export async function POST(request: NextRequest) {
         },
       });
     } catch (error) {
-      if (error instanceof SectionImportError) return fail(error.message, error.status);
+      if (error instanceof SectionImportError || error instanceof PlanningMergeError) return fail(error.message, error.status);
       const message = error instanceof Error ? error.message : '';
       return fail(
         /^(Planning|Studenti|Il foglio)/.test(message)
@@ -223,7 +225,7 @@ export async function POST(request: NextRequest) {
         }
       });
       if (duplicate)
-        return fail('Questo studente è già presente nel Planning per la classe indicata.', 409);
+        return fail('Questo studente è già presente nell’elenco per la classe indicata.', 409);
     }
     if (body.action === 'update') {
       if (!Number.isSafeInteger(id) || id <= 0) return fail('Riga non valida.');

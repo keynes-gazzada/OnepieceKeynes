@@ -160,7 +160,7 @@
   background: #e9e4db;
 }
 
-.power-card.used .power-art img {
+.power-card:not(.used) .power-art img {
   filter: grayscale(1);
   opacity: 0.65;
 }
@@ -187,7 +187,7 @@
   filter: none;
 }
 
-.illustrated-weapon.used img {
+.illustrated-weapon:not(.used) img {
   filter: grayscale(1);
 }
 

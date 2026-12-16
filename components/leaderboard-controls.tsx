@@ -1,4 +1,6 @@
 'use client';
+import Form from 'next/form';
+import Link from 'next/link';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -23,7 +25,7 @@ export function LeaderboardFilters({
   search: string;
 }) {
   return (
-    <form action="/viaggio" className="inline-filters">
+    <Form key={[cls, year, route, search].join("|")} action="/viaggio" className="inline-filters" scroll={false}>
       {admin ? (
         <select
           name="classe"
@@ -76,11 +78,11 @@ export function LeaderboardFilters({
         Cerca studente
         <input type="search" name="cerca" defaultValue={search} maxLength={100} />
       </label>
-      <a className="button outline small" href="/viaggio">Azzera filtri</a>
+      <Link className="button outline small" href="/viaggio" scroll={false}>Azzera filtri</Link>
       <button type="submit" className="button small navy">
         Applica
       </button>
-    </form>
+    </Form>
   );
 }
 

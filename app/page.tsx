@@ -58,18 +58,13 @@ export default async function Home() {
         </div>
       </section>
       {user ? (
-        <div className="welcome-strip">
-          <div className="container">
-            <span>Accesso come</span>
-            <strong>
-              {user.last_name} {user.first_name}
-              {user.class_code ? ` · ${user.class_code}` : ''}
-            </strong>
-            <Link href={user.role === 'admin' ? '/narratore' : '/viaggio'}>
-              {user.role === 'admin' ? 'Registro' : 'Classifica'} <ArrowRight size={16} />
-            </Link>
-          </div>
-        </div>
+        <nav className="container home-shortcuts" aria-label="Accessi rapidi">
+          {(user.role === 'admin'
+            ? [['/planning', 'Calendario delle lezioni'], ['/studenti', 'Schede studenti']]
+            : [['/rotte', 'Rotte della classe'], ['/misteri', 'Misteri']]).map(([href, label]) => (
+              <Link key={href} href={href}>{label}<ArrowRight size={17} aria-hidden="true" /></Link>
+            ))}
+        </nav>
       ) : null}
       <section className={styles.section} aria-labelledby="home-crews-title">
         <div className="container">

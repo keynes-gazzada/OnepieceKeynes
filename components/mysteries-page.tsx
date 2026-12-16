@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Form from 'next/form';
 import { Check, ArrowRight } from 'lucide-react';
 import type { Mystery } from '@/lib/db';
 import styles from './mysteries-page.module.css';
@@ -23,7 +24,7 @@ export function MysteriesPage({ mysteries, status = '' }: { mysteries: Mystery[]
         </p>
       </header>
 
-      <form action="/misteri" className="view-filters">
+      <Form key={status} action="/misteri" className="view-filters" scroll={false}>
         <label>
           Stato dei misteri
           <select name="stato" defaultValue={status}>
@@ -34,7 +35,7 @@ export function MysteriesPage({ mysteries, status = '' }: { mysteries: Mystery[]
         </label>
         <button type="submit" className="button navy small">Applica</button>
         <Link href="/misteri" className="button outline small">Azzera filtro</Link>
-      </form>
+      </Form>
 
       {entries.length ? (
         <>

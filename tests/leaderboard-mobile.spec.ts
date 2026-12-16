@@ -33,11 +33,11 @@ test('mobile registry and planning keep filters and tables reachable', async ({ 
   await expect(registrySearch).toHaveValue('');
   await expect(page.getByLabel('Presenza di Luca')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.goto('/planning');
+  await page.goto('/studenti');
   const search = page.getByLabel('Cerca in Studenti');
   await search.fill('nessun risultato sintetico');
   await expect(page.getByRole('region', { name: 'Studenti', exact: true }).getByText(/Nessuna riga/)).toBeVisible();
-  await page.getByRole('region', { name: 'Studenti', exact: true }).getByRole('button', { name: 'Azzera ricerca' }).click();
+  await page.getByRole('region', { name: 'Studenti', exact: true }).getByRole('button', { name: 'Azzera filtri' }).click();
   await expect(search).toHaveValue('');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

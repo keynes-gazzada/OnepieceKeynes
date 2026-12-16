@@ -42,7 +42,7 @@ test('daily totals include only imports for the selected date across subjects wi
   await page.goto('/narratore?classe=4CI&materia=TPSIT');
   await page.getByLabel('Data', { exact: true }).fill('2026-10-09');
   const row = page.locator('.registry-table tbody tr').filter({ hasText: /Lezione Odierna/i });
-  const day = row.locator('td').nth(11),
+  const day = row.locator('td').nth(10),
     total = row.locator('td').last();
   await expect(day).toHaveText('300');
   await expect(total).toHaveText('570');
@@ -54,7 +54,7 @@ test('daily totals include only imports for the selected date across subjects wi
   await expect(importedRow.getByLabel('Bug di Marcati')).toHaveValue('0');
   await expect(importedRow.getByLabel('Telefono di Marcati')).toHaveValue('+');
   await expect(importedRow.getByLabel('Presenza di Marcati')).toHaveValue('P');
-  await expect(importedRow.locator('td').nth(11)).toHaveText('70');
+  await expect(importedRow.locator('td').nth(10)).toHaveText('70');
   await expect(importedRow.locator('td').last()).toHaveText('70');
   await page.getByLabel('Data', { exact: true }).fill('2026-10-10');
   await expect(day).toHaveText('30');
@@ -72,9 +72,9 @@ test('daily totals include only imports for the selected date across subjects wi
   await row.getByLabel('Bug di Odierna').fill('1');
   await expect(day).toHaveText('320');
   for (let attempt = 0; attempt < 2; attempt++) {
-    await page.getByRole('button', { name: 'Salva registro', exact: true }).click();
+    await expect(page.getByText('Le modifiche al registro vengono salvate automaticamente.')).toBeVisible();
     await expect(total).toHaveText('620');
-    await expect(importedRow.locator('td').nth(11)).toHaveText('40');
+    await expect(importedRow.locator('td').nth(10)).toHaveText('40');
     await expect(importedRow.locator('td').last()).toHaveText('70');
     await page.reload();
     await expect(day).toHaveText('320');
@@ -83,11 +83,11 @@ test('daily totals include only imports for the selected date across subjects wi
   }
   await row.getByLabel('Bug di Odierna').fill('0');
   await expect(day).toHaveText('270');
-  await page.getByRole('button', { name: 'Salva registro', exact: true }).click();
+  await expect(page.getByText('Le modifiche al registro vengono salvate automaticamente.')).toBeVisible();
   await expect(total).toHaveText('570');
   await page.reload();
   await expect(day).toHaveText('270');
-  await expect(importedRow.locator('td').nth(11)).toHaveText('40');
+  await expect(importedRow.locator('td').nth(10)).toHaveText('40');
   await expect(importedRow.locator('td').last()).toHaveText('70');
   await expect(importedRow.getByLabel('Bug di Marcati')).toHaveValue('0');
   await expect(importedRow.getByLabel('Telefono di Marcati')).toHaveValue('');

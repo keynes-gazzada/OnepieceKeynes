@@ -16,15 +16,20 @@ test('absence clears the phone and keeps separate subject registers', async ({ p
   await page.getByLabel('Seleziona tutti i telefoni').uncheck();
   await page.getByLabel('Seleziona tutti i telefoni').check();
   await expect(phone).toHaveValue('');
-  await page.getByLabel('Imposta presenza per il gruppo').selectOption('A+');
-  await expect(page.getByLabel('Presenza di Luca')).toHaveValue('A+');
+  const allPresent = page.getByRole('checkbox', { name: 'Seleziona tutte le presenze visibili' });
+  await expect(allPresent).toBeChecked({ indeterminate: true });
+  await allPresent.focus();
+  await page.keyboard.press('Space');
+  await expect(allPresent).toBeChecked();
+  await allPresent.uncheck();
+  await expect(page.getByLabel('Presenza di Luca')).toHaveValue('A');
   await expect(page.getByLabel('Telefono di Luca')).toHaveValue('');
   await expect.poll(async () => {
     const data = await (await page.request.get(`/api/data?date=${date}&subject=TPSIT`)).json();
-    return data.daily.filter((row: { presence: string; phone: string }) => row.presence === 'A+' && row.phone === '').length;
+    return data.daily.filter((row: { presence: string; phone: string }) => row.presence === 'A' && row.phone === '').length;
   }).toBeGreaterThanOrEqual(2);
   await page.reload();
-  await expect(page.getByLabel('Presenza di Luca')).toHaveValue('A+');
+  await expect(page.getByLabel('Presenza di Luca')).toHaveValue('A');
   await expect(phone).toHaveValue('');
   await page.getByLabel('Materia', { exact: true }).selectOption('SER');
   await expect(presence).toHaveValue('P');

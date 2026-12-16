@@ -223,12 +223,14 @@ test('Narratore reviews and imports Planning and Studenti from their own section
       'SINTETICO UI',
     ],
   ] as const) {
+    if (sectionName === 'Studenti') await page.goto('/studenti');
     const section = page.getByRole('region', { name: sectionName, exact: true });
     const file = section.getByLabel('Importa Excel ' + sectionName);
     await file.setInputFiles(workbook);
     const preview = section.getByRole('region', { name: 'Anteprima importazione ' + sectionName });
     await expect(preview.getByText('1 da aggiungere')).toBeVisible();
-    await expect(section.getByText(expected, { exact: true })).toHaveCount(0);
+    await expect(preview.locator('.import-preview-rows')).toContainText(expected);
+    await expect(section.locator('tbody').getByText(expected, { exact: true })).toHaveCount(0);
     await preview.getByRole('button', { name: 'Annulla', exact: true }).click();
     await expect(preview).toHaveCount(0);
     await file.setInputFiles(workbook);
@@ -238,4 +240,25 @@ test('Narratore reviews and imports Planning and Studenti from their own section
     await search.fill(expected);
     await expect(section.getByText(expected, { exact: true })).toBeVisible();
   }
+});
+
+test('partial Excel updates preserve omitted columns and allow explicit clearing', async ({ request }) => {
+  await login(request);
+  async function merge(kind: string, file: Awaited<ReturnType<typeof excel>>) {
+    const preview = await request.post('/api/planning', { multipart: { kind, file, preview: '1' } });
+    expect(preview.ok(), await preview.text()).toBeTruthy();
+    const { confirmation } = await preview.json();
+    const result = await request.post('/api/planning', { multipart: { kind, file, confirmation } });
+    expect(result.ok(), await result.text()).toBeTruthy();
+  }
+  await request.post('/api/planning', { data: { kind: 'planning', action: 'create', values: { date: '2045-01-01', classCode: '3CI', subject: 'SER', notes: 'Da conservare', topic: 'Da svuotare' } } });
+  const read = async () => (await request.get('/api/planning')).json();
+  const before = (await read()).planning.find((row: any) => row.values.date === '2045-01-01');
+  await merge('planning', await excel('Planning', [['ID riga', 'Argomento'], [before.id, '']]));
+  expect((await read()).planning.find((row: any) => row.id === before.id).values).toMatchObject({ date: '2045-01-01', topic: '', notes: 'Da conservare' });
+  await merge('students', await excel('Studenti', [['Classe', 'Alunno/a', 'Ciurma', 'Pc/Tablet'], ['3PX', 'PARZIALE STUDENTE', 'Prova', 'Laptop']]));
+  const record = (await read()).students.find((row: any) => row.values.student === 'PARZIALE STUDENTE');
+  await merge('students', await excel('Studenti', [['Classe', 'Alunno/a', 'ID studente', 'Pc/Tablet'], ['3PX', 'PARZIALE STUDENTE', record.values._studentId, '[vuoto]']]));
+  const after = (await read()).students.find((row: any) => row.id === record.id);
+  expect(after.values).toMatchObject({ crew: 'Prova', device: '', _studentId: record.values._studentId });
 });

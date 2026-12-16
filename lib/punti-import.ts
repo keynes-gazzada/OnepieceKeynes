@@ -5,12 +5,13 @@ type ImportDatabase = DatabaseSync | SqlDatabase;
 import type { Cell, Row, Workbook, Worksheet } from 'exceljs';
 import {
   appendPlanningRows,
+  mergePlanningRows,
   parsePlanningSheet,
   parseStudentsSheet,
   createPlanningStudentSync,
 } from './planning-import.ts';
 import { graduatingStudents, removeGraduatingStudents } from './annual-roster.ts';
-import { PLANNING_IMPORT_LOCK } from './planning.ts';
+import { PLANNING_IMPORT_LOCK, planningSheet as planningStorageSheet } from './planning.ts';
 
 const CREW_IMAGES: Record<string, string> = {
   casteddu: '/images/crews/casteddu.jpg',
@@ -170,6 +171,7 @@ export async function importPuntiWorkbook(
     planning?: boolean;
     graduatedIds?: number[];
     mergeStudentSection?: boolean;
+    mergePlanning?: boolean;
   } = {},
 ): Promise<PuntiImportResult> {
   await ensureBaseTables(database);
@@ -181,7 +183,7 @@ export async function importPuntiWorkbook(
   if (!studentsSheet && !pointsSheet && !planningSheet)
     throw new Error('Il file non contiene i fogli richiesti.');
   const studentRows = studentsSheet ? parseStudentsSheet(studentsSheet) : [];
-  const planningRows = planningSheet ? parsePlanningSheet(planningSheet) : [];
+  const planningRows = planningSheet ? parsePlanningSheet(planningSheet, { includeRowId: options.mergePlanning }) : [];
   if (options.mergeStudentSection && !studentRows.length)
     throw new Error('Il foglio Studenti è vuoto.');
   const classesByName = new Map<string, Set<string>>();
@@ -253,12 +255,14 @@ export async function importPuntiWorkbook(
         class_code: string;
         crew_id: number | null;
       }[];
-      const originalUserIds = new Set(existingUsers.map((user) => Number(user.id)));
+      const processedUsers = new Set<number>();
+    const originalUserIds = new Set(existingUsers.map((user) => Number(user.id)));
       for (const item of studentRows) {
         const row = studentsSheet.getRow(item.row);
         const classCode = item.values.classCode;
         const fullName = item.values.student;
         const crewName = item.values.crew;
+        const clear = options.mergeStudentSection ? item.clear : [];
 
         let crew = crewName
           ? ((await database
@@ -282,11 +286,17 @@ export async function importPuntiWorkbook(
         const sameClass = matches.filter(
           (candidate) => key(candidate.class_code) === key(classCode),
         );
-        if (sameClass.length > 1)
+        const explicit = options.mergeStudentSection && item.values._studentId;
+        const explicitUser = explicit ? existingUsers.find((candidate) => String(candidate.id) === explicit) : undefined;
+        if (explicit && (!explicitUser || !matches.includes(explicitUser)))
+          throw new Error('Studenti, riga ' + item.row + ': ID studente e nome non corrispondono.');
+        if (!explicitUser && sameClass.length > 1)
           throw new Error(
             `Studenti, riga ${item.row}: più studenti con lo stesso nome nella classe ${classCode}.`,
           );
-        let user = sameClass[0];
+        let user = explicitUser || sameClass[0];
+        if (user && options.mergeStudentSection && processedUsers.has(Number(user.id)))
+          throw new Error('Studenti, riga ' + item.row + ': lo stesso account compare più volte.');
         if (
           !user &&
           (classesByName.get(key(fullName))?.size || 0) > 1 &&
@@ -324,7 +334,7 @@ export async function importPuntiWorkbook(
         if (user) {
           userId = user.id;
           const crewId =
-            crew?.id ?? (key(user.class_code) === key(classCode) ? user.crew_id : null);
+            clear.includes('crew') ? null : crew?.id ?? (key(user.class_code) === key(classCode) ? user.crew_id : null);
           const email = user.email.endsWith('@studenti.invalid')
             ? placeholderEmail(classCode, fullName)
             : user.email;
@@ -374,7 +384,10 @@ export async function importPuntiWorkbook(
           });
         }
         usersByRosterName.set(`${classCode}|${key(fullName)}`, userId);
-        await syncPlanningStudent(userId, { ...item.values, crew: planningCrew });
+        if (options.mergeStudentSection && processedUsers.has(Number(userId)))
+          throw new Error('Studenti, riga ' + item.row + ': lo stesso account compare più volte.');
+        processedUsers.add(Number(userId));
+        await syncPlanningStudent(userId, { ...item.values, crew: planningCrew }, clear);
         if (!options.mergeStudentSection) await saveImportedRow(database, studentsSheet, row);
         result.students++;
       }
@@ -383,7 +396,12 @@ export async function importPuntiWorkbook(
     result.crews = importedCrewIds.size;
 
     if (planningSheet) {
-      await appendPlanningRows(database, planningRows);
+      if (options.mergePlanning) {
+        const existing = (await database.prepare('SELECT id,data FROM imported_rows WHERE sheet=? ORDER BY id').all(planningStorageSheet('planning'))) as { id: number; data: string }[];
+        await mergePlanningRows(database, planningRows, existing);
+      } else {
+        await appendPlanningRows(database, planningRows);
+      }
       result.planning = planningRows.length;
     }
 

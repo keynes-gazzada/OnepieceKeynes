@@ -167,13 +167,14 @@ test('the supplied template structure imports both sheets and synchronizes the r
       'Uscita',
     ]),
   );
-  await page.goto('/planning');
-  const panel = page.locator('.planning-section').nth(1);
+  await page.goto('/studenti');
+  const panel = page.getByRole('region', { name: 'Studenti', exact: true });
   const row = panel.locator('tr').filter({ hasText: 'PROVA PLANNING' });
-  await row.getByRole('button', { name: 'Entrata', exact: true }).click();
-  await expect(panel.getByLabel(/Entrate\/Uscite riga/)).toHaveValue('Entrata');
-  await expect(panel.getByLabel(/Ora di lezione riga/)).toHaveValue('2');
-  await expect(panel.getByLabel(/^Entrata riga/)).toHaveValue('08:55');
+  await row.getByRole('button', { name: /Modifica riga/ }).click();
+  const editor = page.getByRole('dialog', { name: 'Modifica studente' });
+  await expect(editor.getByLabel('Entrate/Uscite')).toHaveValue('Entrata');
+  await expect(editor.getByLabel('Ora di lezione')).toHaveValue('2');
+  await expect(editor.getByLabel('Entrata', { exact: true })).toHaveValue('08:55');
 });
 
 test('promotion preserves the same student account, grades and planning row', async ({
@@ -392,7 +393,8 @@ test('annual import presents a review in the Planning page before removing fifth
     (row: { values: { student: string } }) => row.values.student === 'VISIVO USCENTE',
   );
   const id = Number(student.values._studentId);
-  await page.goto('/planning');
+  await page.goto('/studenti');
+  await page.getByText('Passaggio all’anno scolastico successivo').click();
   await page.getByLabel('Importazione annuale', { exact: true }).check();
   const incoming = await workbook([['3UI', 1, 'VISIVO PRESENTE', 'Ciurma']]);
   await page.getByLabel('Importa file Planning e Studenti').setInputFiles(file(incoming));

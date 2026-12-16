@@ -96,7 +96,7 @@ test('large planning tables remain visible, paginated, searchable and allow reac
       notes: '',
     },
   }));
-  await page.route('**/api/planning', async (route) => {
+  await page.route('**/api/planning?kind=*', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     await route.fulfill({
       json: {
@@ -122,7 +122,10 @@ test('large planning tables remain visible, paginated, searchable and allow reac
   await planning.getByLabel('Cerca in Planning').fill('Lezione 594');
   await expect(planning.locator('tbody tr')).toHaveCount(1);
   await expect(planning).toContainText('Lezione 594');
-  await expect(page.locator('.planning-section').nth(1)).toContainText('Studente di prova');
+  await expect(page.getByRole('region', { name: 'Studenti', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Studenti', exact: true }).click();
+  await expect(page).toHaveURL('/studenti');
+  await expect(page.getByRole('region', { name: 'Studenti', exact: true })).toContainText('Studente di prova');
 });
 
 test('student planning uses dialogs for editing and confirming deletion', async ({ page }) => {
@@ -135,8 +138,8 @@ test('student planning uses dialogs for editing and confirming deletion', async 
     },
   });
   expect(add.ok()).toBeTruthy();
-  await page.goto('/planning');
-  const section = page.locator('.planning-section').nth(1);
+  await page.goto('/studenti');
+  const section = page.getByRole('region', { name: 'Studenti', exact: true });
   const row = section.locator('tbody tr').filter({ hasText: 'Studente Prova Popup' });
   await row.getByRole('button', { name: /Modifica riga/ }).click();
   const edit = page.getByRole('dialog', { name: 'Modifica studente' });
@@ -145,12 +148,13 @@ test('student planning uses dialogs for editing and confirming deletion', async 
   await edit.getByRole('button', { name: 'Annulla' }).click();
   await expect(row).toContainText('Equipaggio');
   await row.getByRole('button', { name: /Modifica riga/ }).click();
-  await edit.getByLabel('Ciurma', { exact: true }).fill('Nuova ciurma');
-  await edit.getByRole('button', { name: 'Salva riga' }).click();
+  const crew = edit.getByLabel('Ciurma', { exact: true });
+  await crew.fill('Nuova ciurma');
+  await crew.press('Enter');
   await expect(edit).toHaveCount(0);
   await expect(row).toContainText('Nuova ciurma');
   await row.getByRole('button', { name: /Elimina riga/ }).click();
-  const confirm = page.getByRole('dialog', { name: 'Elimina studente dal Planning' });
+  const confirm = page.getByRole('dialog', { name: 'Elimina scheda studente' });
   await expect(confirm).toContainText('Studente Prova Popup');
   await confirm.getByRole('button', { name: 'Annulla' }).click();
   await expect(row).toBeVisible();

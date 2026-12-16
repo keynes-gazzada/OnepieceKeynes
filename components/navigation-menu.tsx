@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
 import { AUTH_REVISION_KEY, authRevision } from '@/lib/auth-navigation';
 
@@ -88,6 +90,19 @@ export function NavigationMenu({ children }: { children: ReactNode }) {
       >
         {children}
       </div>
+    </div>
+  );
+}
+
+export function NavigationLinks({ links }: { links: { href: string; label: string }[] }) {
+  const pathname = usePathname();
+  return (
+    <div className="nav-links">
+      {links.map(({ href, label }) => (
+        <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}>
+          {label}
+        </Link>
+      ))}
     </div>
   );
 }

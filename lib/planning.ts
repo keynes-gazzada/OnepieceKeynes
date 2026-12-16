@@ -35,7 +35,11 @@ export const PLANNING_IMPORT_LOCK = 774920318;
 export function isPlanningKind(value: unknown): value is PlanningKind {
   return value === 'planning' || value === 'students';
 }
-export function validatePlanningValues(kind: PlanningKind, value: unknown): PlanningValues | null {
+export function validatePlanningValues(
+  kind: PlanningKind,
+  value: unknown,
+  { partial = false } = {},
+): PlanningValues | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const source = value as Record<string, unknown>;
   const result: PlanningValues = {};
@@ -47,7 +51,7 @@ export function validatePlanningValues(kind: PlanningKind, value: unknown): Plan
     if (type === 'time' && text && !/^([01]\d|2[0-3]):[0-5]\d$/.test(text)) return null;
     result[key] = text;
   }
-  if (kind === 'planning' && !result.date) return null;
+  if (kind === 'planning' && !partial && !result.date) return null;
   if (kind === 'students' && (!result.classCode || !result.student)) return null;
   if (kind === 'students' && result.lessonHour && !/^[1-8]$/.test(result.lessonHour)) return null;
   return result;

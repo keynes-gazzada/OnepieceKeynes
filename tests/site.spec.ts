@@ -80,7 +80,7 @@ test('an administrator can sign in and open the narrator area', async ({ page })
   await page.getByRole('button', { name: 'Accedi' }).click();
 
   await expect(page).toHaveURL(/\/narratore$/);
-  await expect(page.getByRole('heading', { name: 'Narratore', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Narrazione', exact: true })).toBeVisible();
 
   await expect(page.locator('.nav-classes')).toHaveCount(0);
   await expect(

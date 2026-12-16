@@ -31,7 +31,7 @@ export const defaultRules: RuleContent[] = [
     id: 'armi-misteri',
     title: 'Armi e misteri',
     description:
-      'Il registro permette di segnare l’uso di Poseidon, Pluton e Uranus. Pluton raddoppia i punti dell’unico voto dello studente nella stessa data; se ci sono più voti, il Narratore lo collega alla prova scelta. Ogni mistero ha quattro indizi. Il Narratore assegna alla ciurma i punti configurati per la risoluzione e registra separatamente i punti degli indizi.',
+      'Il registro permette di segnare l’uso di Poseidon, Pluton e Uranus. Pluton raddoppia i punti del voto se è l’unico dello studente nella stessa data; se ci sono più voti, il Narratore lo collega alla prova scelta. Ogni mistero ha quattro indizi. Il Narratore assegna alla ciurma i punti configurati per la risoluzione e registra separatamente i punti degli indizi.',
     image: '/images/powers/poseidon.svg',
   },
 ];

@@ -5,7 +5,7 @@ import { currentUser } from '@/lib/auth';
 import { Github, Mail, MapPin } from 'lucide-react';
 import { LogoutButton } from '@/components/interactive';
 import { MotionEffects } from '@/components/motion-effects';
-import { NavigationMenu } from '@/components/navigation-menu';
+import { NavigationLinks, NavigationMenu } from '@/components/navigation-menu';
 import './fonts.css';
 import './globals.css';
 import './design-system.css';
@@ -17,37 +17,29 @@ import './page-details.css';
 import './powers.css';
 import './admin-management.css';
 import './planning.css';
+import './workspace.css';
 export const metadata: Metadata = {
   title: { default: 'Keynes Grand Line · J. M. Keynes', template: '%s · Keynes Grand Line' },
   description: 'La Grand Line dei punti del J. M. Keynes: ciurme, taglie, rotte e sfide.',
 };
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
-  const links =
-    user?.role === 'admin'
+  const links = [
+    { href: '/', label: 'Home' },
+    ...(user ? [{ href: '/viaggio', label: 'Classifiche' }] : []),
+    { href: '/regole', label: 'Regole' },
+    ...(user?.role === 'admin'
       ? [
-          ['/', 'Home'],
-          ['/viaggio', 'Classifiche'],
-          ['/regole', 'Regole'],
-          ['/narratore', 'Narratore'],
-          ['/planning', 'Planning'],
+          { href: '/narratore', label: 'Narrazione' },
+          { href: '/planning', label: 'Planning' },
+          { href: '/studenti', label: 'Studenti' },
         ]
-      : user
-        ? [
-            ['/', 'Home'],
-            ['/viaggio', 'Classifiche'],
-            ['/profilo', 'Profilo'],
-            ['/rotte', 'Grand Line'],
-            ['/misteri', 'Misteri'],
-            ['/regole', 'Regole'],
-          ]
-        : [
-            ['/', 'Home'],
-            ['/regole', 'Regole'],
-          ];
+      : []),
+  ];
   return (
     <html lang="it" data-scroll-behavior="smooth">
       <body>
+        <a className="skip-link" href="#contenuto">Vai al contenuto</a>
         <MotionEffects />
         <nav className="topnav" aria-label="Navigazione principale">
           <div className="nav-inner">
@@ -63,18 +55,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               />
             </Link>
             <NavigationMenu>
-              <div className={`nav-links ${user?.role === 'admin' ? 'admin-nav-links' : ''}`}>
-                {links.map(([href, label]) => (
-                  <Link key={href} href={href}>
-                    {label}
-                  </Link>
-                ))}
-              </div>
+              <NavigationLinks links={links} />
               {user ? (
                 <div className="nav-user">
-                  <span>
-                    {user.first_name} {user.last_name}
-                  </span>
+                  {user.role === 'student' ? (
+                    <Link href="/profilo" aria-label="Profilo">{user.first_name} {user.last_name}</Link>
+                  ) : (
+                    <span>{user.first_name} {user.last_name}</span>
+                  )}
                   <LogoutButton />
                 </div>
               ) : null}
@@ -86,7 +74,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             ) : null}
           </div>
         </nav>
-        <main>{children}</main>
+        <main id="contenuto" tabIndex={-1}>{children}</main>
         <footer className="footer">
           <div className="footer-inner">
             <Link className="footer-logo" href="/" aria-label="ISIS J.M. Keynes, pagina iniziale">

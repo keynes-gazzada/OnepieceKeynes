@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 const revealGroups = [
   {
     selector:
-      '.home-stories .section-heading, .crew-copy, .page-heading, .year-heading, .rule-head, .registry-heading',
+      '.home-stories .section-heading, .crew-copy, .year-heading, .rule-head',
     direction: 'left',
   },
   {
@@ -14,7 +14,7 @@ const revealGroups = [
   },
   {
     selector:
-      '.welcome-strip, .profile-intro > div, .profile-cards > *, .section-block, .filter-bar, .leaderboard-title, .leader-row, .route-card, .mystery-card, .rule-columns > div, .weapon-rule-grid > div, .admin-toolbar, .admin-tile, .registry-section, .admin-mysteries, .mystery-admin-card, .table-wrap:not(.planning-table), .empty-state, .footer-inner, .auth-frame, .auth-postcards figure',
+      '.welcome-strip, .profile-intro > div, .profile-cards > *, .section-block, .route-card, .mystery-card, .rule-columns > div, .weapon-rule-grid > div, .footer-inner, .auth-frame, .auth-postcards figure',
     direction: 'up',
   },
 ] as const;

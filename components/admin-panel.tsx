@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AncestralWeapons, ancestralWeapons } from './ancestral-weapons';
 import { DataSection, SectionExcelUpload } from './section-excel-upload';
 import {
   ArrowRight,
@@ -63,7 +64,6 @@ const makeRow = (u: User): Row => ({
 const registryColumns = [
   ['pirate', 'Pirata'],
   ['crew', 'Ciurma'],
-  ['weapon', 'Arma'],
   ['presence', 'Presenza'],
   ['phone', 'Telefono'],
   ['bug', 'Bug'],
@@ -76,7 +76,7 @@ const registryColumns = [
   ['total', 'Totale punti'],
 ] as const;
 type RegistrySortKey = (typeof registryColumns)[number][0];
-const textSortKeys: RegistrySortKey[] = ['pirate', 'crew', 'weapon'];
+const textSortKeys: RegistrySortKey[] = ['pirate', 'crew'];
 async function post(action: string, body: unknown) {
   const res = await fetch(`/api/admin/${action}`, {
     method: 'POST',
@@ -291,8 +291,6 @@ export function AdminPanel({
         return `${user.last_name} ${user.first_name}`;
       case 'crew':
         return crews.find((crew) => crew.id === user.crew_id)?.name || '';
-      case 'weapon':
-        return row.weapon;
       case 'presence':
         return presencePoints(row.presence, POINT_RULES);
       case 'phone':
@@ -343,6 +341,30 @@ export function AdminPanel({
       a.id - b.id
     );
   });
+  const visibleRegistryIds = new Set(registryFiltered.map((user) => user.id));
+  const presentCount = rows.filter((row) => visibleRegistryIds.has(row.user_id) && row.presence === 'P').length;
+  const allPresent = presentCount > 0 && presentCount === registryFiltered.length;
+
+  function hasPhoneOrIsAbsent(user: User) {
+    const row = rows.find((item) => item.user_id === user.id);
+    return !!row && (row.phone === '+' || row.presence === 'A' || row.presence === 'A+');
+  }
+
+  function setVisiblePresence(presence: 'P' | 'A') {
+    if (busy || !registryWritable) return;
+    const changed = rows.filter((row) =>
+      visibleRegistryIds.has(row.user_id) && (row.presence !== presence || (presence !== 'P' && row.phone)),
+    );
+    if (!changed.length) return;
+    const changedIds = new Set(changed.map((row) => row.user_id));
+    setRows((current) => current.map((row) => changedIds.has(row.user_id)
+      ? { ...row, presence, phone: presence === 'P' ? row.phone : '' }
+      : row,
+    ));
+    setDirtyIds((current) => new Set([...current, ...changedIds]));
+    setAutoError('');
+  }
+
   function changeSort(key: RegistrySortKey) {
     setSort((current) => ({
       key,
@@ -500,6 +522,438 @@ export function AdminPanel({
           <AuthForm mode="create-admin" />
         </Modal>
       ) : null}
+      <DataSection
+        className="registry-section"
+        titleId="narration-title"
+        header={
+        <div className="registry-heading">
+          <div>
+            <span className="section-index">Registro della lezione</span>
+            <h2 id="narration-title">{cls ? `Registro punti · ${cls}` : 'Registro punti'}</h2>
+            <p>
+              {new Date(date + 'T12:00:00').toLocaleDateString('it-IT', {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              })}
+            </p>
+            <p>
+              {subject || 'Materia da selezionare'}
+            </p>
+          </div>
+
+        </div>
+        }
+        upload={
+          <SectionExcelUpload
+            label="Narrazione"
+            endpoint="/api/admin/upload"
+            field="mode"
+            value="update"
+            description="Il foglio Update aggiorna il registro generale per data e studente. Conserva le righe fuori dal file, le lezioni per materia, i voti e lo storico."
+            disabled={busy || autoSaving || dirtyIds.size > 0}
+            onImported={refreshScores}
+          />
+        }
+      >
+        <div className="admin-toolbar">
+        <div className="admin-filters workspace-filters" role="group" aria-label="Filtri del registro">
+          <label>Cerca studente<input type="search" value={registrySearch} onChange={(event) => setRegistrySearch(event.target.value)} /></label>
+          <label>
+            Data
+            <input
+              type="date"
+              disabled={busy || autoSaving || dirtyIds.size > 0}
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value);
+                updateRegistryURL(cls, e.target.value);
+                setLoadedKey('');
+                setMessage('');
+                setModal(null);
+              }}
+            />
+          </label>
+          <label>
+            Classe
+            <select
+              aria-label="Classe"
+              value={cls}
+              disabled={busy || autoSaving || dirtyIds.size > 0}
+              onChange={(e) => {
+                setCls(e.target.value);
+                updateRegistryURL(e.target.value);
+                setRouteYear('');
+                setLoadedKey('');
+                setMessage('');
+                setModal(null);
+                setCrew('');
+              }}
+            >
+              <option value="">Seleziona una classe</option>
+              {classes.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Materia della lezione
+            <select
+              aria-label="Materia"
+              required
+              value={subject}
+              disabled={busy || autoSaving || dirtyIds.size > 0}
+              onChange={(e) => {
+                setSubject(e.target.value);
+                updateRegistryURL(cls, date, e.target.value);
+                setLoadedKey('');
+                setMessage('');
+                setModal(null);
+              }}
+            >
+              <option value="" disabled>
+                Seleziona una materia
+              </option>
+              <option value="TPSIT">TPSIT</option>
+              <option value="SER">SER</option>
+            </select>
+          </label>
+          <label>
+            Ciurma
+            <select
+              aria-label="Ciurma"
+              value={crew}
+              disabled={!cls}
+              onChange={(event) => setCrew(event.target.value)}
+            >
+              <option value="">Tutte le ciurme</option>
+              {crews
+                .filter((item) => item.class_code === cls)
+                .map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button type="button" className="button outline small" onClick={() => { setRegistrySearch(''); setCrew(''); }}>Azzera ricerca e ciurma</button>
+          <span aria-live="polite" className="filter-count">{sortedMembers.length} di {members.filter((user) => user.class_code === cls).length} pirati</span>
+        </div>
+      </div>
+        <p aria-live="polite" className="admin-message">
+          {autoError ? (
+            <>
+              Salvataggio automatico non riuscito: {autoError}{' '}
+              <button type="button" onClick={() => setAutoError('')}>
+                Riprova
+              </button>
+            </>
+          ) : autoSaving || dirtyIds.size ? (
+            'Salvataggio automatico in corso…'
+          ) : (
+            'Le modifiche al registro vengono salvate automaticamente.'
+          )}
+        </p>
+        {message ? (
+          <p role="status" className="admin-message">
+            {message}
+          </p>
+        ) : null}
+        <p className="table-scroll-hint">
+          Clicca sulle intestazioni per ordinare. Scorri lateralmente per vedere tutte le colonne.
+        </p>
+        {!cls ? <p>Seleziona una classe per compilare il registro.</p> : null}
+        {cls && !sortedMembers.length ? <p className="empty-state">Nessuno studente corrisponde ai filtri.</p> : null}
+        {cls && !subject ? <p>Seleziona una materia per compilare il registro.</p> : null}
+        <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <div className="table-wrap registry-table" tabIndex={0} role="region" aria-label="Tabella del registro">
+            <table>
+              <thead>
+                <tr>
+                  {registryColumns.map(([key, label]) => (
+                    <th
+                      key={key}
+                      scope="col"
+                      aria-sort={
+                        sort.key === key
+                          ? sort.direction === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="registry-sort-button"
+                        aria-label={`Ordina per ${label}`}
+                        onClick={() => changeSort(key)}
+                        disabled={
+                          busy ||
+                          (!textSortKeys.includes(key) &&
+                            (key === 'total' ? totalsLoadedKey !== totalsKey : !registryReady))
+                        }
+                      >
+                        {label}
+                        {sort.key === key ? (
+                          sort.direction === 'asc' ? (
+                            <ArrowUp size={13} aria-hidden="true" />
+                          ) : (
+                            <ArrowDown size={13} aria-hidden="true" />
+                          )
+                        ) : (
+                          <ArrowUpDown size={13} aria-hidden="true" />
+                        )}
+                      </button>
+                      {key === 'grades' ? (
+                        <button
+                          type="button"
+                          className="registry-grade-action"
+                          aria-label="Inserisci voti della classe"
+                          title="Inserisci voti della classe"
+                          disabled={!cls || !registryFiltered.length || !registryReady}
+                          onClick={() => setBulkGradesOpen(true)}
+                        >
+                          <Plus size={16} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      {key === 'presence' ? (
+                        <input
+                          type="checkbox"
+                          className="registry-select-all"
+                          aria-label="Seleziona tutte le presenze visibili"
+                          aria-description="Spunta per segnare presenti gli studenti visibili, togli la spunta per segnarli assenti."
+                          title={allPresent ? 'Segna assenti gli studenti visibili' : 'Segna presenti gli studenti visibili'}
+                          disabled={busy || !registryWritable || !registryFiltered.length}
+                          checked={allPresent}
+                          ref={(node) => {
+                            if (node) node.indeterminate = presentCount > 0 && !allPresent;
+                          }}
+                          onChange={(event) => setVisiblePresence(event.target.checked ? 'P' : 'A')}
+                        />
+                      ) : null}
+                      {key === 'phone' ? (
+                        <input
+                          type="checkbox"
+                          className="registry-select-all"
+                          aria-label="Seleziona tutti i telefoni"
+                          disabled={busy || !registryWritable || !registryFiltered.length}
+                          checked={!!registryFiltered.length && registryFiltered.every(hasPhoneOrIsAbsent)}
+                          ref={(node) => {
+                            if (node) {
+                              const count = registryFiltered.filter(hasPhoneOrIsAbsent).length;
+                              node.indeterminate = count > 0 && count < registryFiltered.length;
+                            }
+                          }}
+                          onChange={(event) => {
+                            const value = event.target.checked ? '+' : '';
+                            const ids = new Set(registryFiltered.map((user) => user.id));
+                            setRows((current) => current.map((row) =>
+                              ids.has(row.user_id)
+                                ? { ...row, phone: ['A', 'A+'].includes(row.presence) ? '' : value }
+                                : row,
+                            ));
+                            setDirtyIds((current) => new Set([...current, ...ids]));
+                            setAutoError('');
+                          }}
+                        />
+                      ) : null}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {sortedMembers.map((u) => {
+                  const r = rows.find((x) => x.user_id === u.id) || makeRow(u);
+                  const gradeSum = grades
+                    .filter((g) => g.user_id === u.id)
+                    .reduce((s, g) => s + g.points, 0);
+                  const dreamPoints = managedDreams
+                    .filter((dream) => dream.user_id === u.id && dream.date === date)
+                    .reduce((sum, dream) => sum + dream.points, 0);
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <strong>
+                          {u.last_name} {u.first_name}
+                        </strong>
+                        <small>{u.class_code}</small>
+                        <AncestralWeapons
+                          used={r.weapon.split(/,\s*/)}
+                          disabled={busy || !registryWritable}
+                          groupLabel={'Armi ancestrali di ' + u.first_name + ' ' + u.last_name}
+                          onChange={(weapon, checked) => {
+                            const selected = new Set(r.weapon.split(/,\s*/));
+                            if (checked) selected.add(weapon);
+                            else selected.delete(weapon);
+                            change(u.id, {
+                              weapon: ancestralWeapons.filter((item) => selected.has(item)).join(', '),
+                            });
+                          }}
+                        />
+                        {r.weapon.split(/,\s*/).includes('Pluton') &&
+                          grades.filter((grade) => grade.user_id === u.id).length !== 1 ? (
+                            <small>
+                              {grades.some((grade) => grade.user_id === u.id)
+                                ? 'Più voti: collega Pluton al voto nella scheda Voti.'
+                                : 'Pluton in attesa di un voto per questa data.'}
+                            </small>
+                          ) : null}
+                      </td>
+                      <td>
+                        {(() => {
+                          const c = crews.find((c) => c.id === u.crew_id);
+                          return c ? (
+                            <span className="registry-crew">
+                              <CrewEmblem flag={c.flag} name={c.name} />
+                              <span>{c.name}</span>
+                            </span>
+                          ) : (
+                            '—'
+                          );
+                        })()}
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`Presenza di ${u.first_name}`}
+                          disabled={busy || !registryWritable}
+                          value={r.presence}
+                          onChange={(e) => change(u.id, { presence: e.target.value })}
+                        >
+                          <option value="">—</option>
+                          {['P', 'A', 'A+'].map((x) => (
+                            <option key={x}>{x}</option>
+                          ))}
+                        </select>
+                        <small className="points-chip">
+                          {presencePoints(r.presence, POINT_RULES)}
+                        </small>
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`Telefono di ${u.first_name}`}
+                          disabled={busy || !registryWritable || ['A', 'A+'].includes(r.presence)}
+                          value={r.phone}
+                          onChange={(e) => change(u.id, { phone: e.target.value })}
+                        >
+                          <option value="+">+</option>
+                          <option value="">—</option>
+                        </select>
+                        <small className="points-chip">
+                          {r.phone === '+' ? `+${POINT_RULES.phone}` : '0'}
+                        </small>
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          max="1000000"
+                          step="1"
+                          aria-label={`Bug di ${u.first_name}`}
+                          disabled={busy || !registryWritable}
+                          value={r.bug}
+                          onChange={(e) => {
+                            const count = Number(e.target.value);
+                            if (Number.isSafeInteger(count) && count >= 0 && count <= 1000000)
+                              change(u.id, { bug: count });
+                          }}
+                        />
+                        <small className="points-chip">+{r.bug * POINT_RULES.bug}</small>
+                      </td>
+                      <td>
+                        <input
+                          disabled={busy || !registryWritable}
+                          type="number"
+                          min="0"
+                          max="1000000"
+                          step="1"
+                          aria-label={`Ansia di ${u.first_name}`}
+                          value={r.anxiety}
+                          onChange={(e) => {
+                            const n = Number(e.target.value);
+                            if (Number.isSafeInteger(n) && n >= 0 && n <= 1000000)
+                              change(u.id, { anxiety: n });
+                          }}
+                        />
+                        <small className="points-chip">{r.anxiety * POINT_RULES.anxiety}</small>
+                      </td>
+                      <td>
+                        <small className="points-chip">{r.mystery ? POINT_RULES.mystery : 0}</small>
+                      </td>
+                      <td>
+                        <button
+                          className="table-action"
+                          onClick={() => {
+                            setSelected(u.id);
+                            setModal('multiverse');
+                          }}
+                          disabled={busy || !registryWritable}
+                        >
+                          {r.multiverse ? 'Dettagli' : 'Aggiungi'}
+                        </button>
+                        <small className="points-chip">+{r.multiverse_points}</small>
+                      </td>
+
+                      <td>
+                        <button
+                          className="table-action"
+                          onClick={() => {
+                            setSelected(u.id);
+                            setModal('grade');
+                          }}
+                          disabled={busy || !registryWritable}
+                        >
+                          Dettagli
+                        </button>
+                        <small className="points-chip">+{gradeSum}</small>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="table-action"
+                          disabled={!registryWritable || !u.crew_id}
+                          aria-label={`Indizi di ${u.first_name} ${u.last_name}`}
+                          onClick={() => setClueStudent(u)}
+                        >
+                          {clueCounts[u.id] ? `${clueCounts[u.id]} indizi` : 'Assegna'}
+                        </button>
+                      </td>
+                      <td>
+                        <strong title="Punti della giornata, comprese le modifiche non ancora salvate">
+                          {registryReady
+                            ? new Intl.NumberFormat('it-IT').format(
+                                dayPoints(r, POINT_RULES) +
+                                  gradeSum +
+                                  dreamPoints +
+                                  (importedPoints[u.id] ?? 0) +
+                                  (otherDailyPoints[u.id] ?? 0),
+                              )
+                            : '—'}
+                        </strong>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="table-action"
+                          aria-label={`Dettaglio punti di ${u.first_name} ${u.last_name}`}
+                          onClick={() => setPointsStudent(u)}
+                        >
+                          <Eye size={15} />
+                          <strong>
+                            {totalsLoadedKey === totalsKey
+                              ? new Intl.NumberFormat('it-IT').format(totals[u.id] ?? 0)
+                              : '—'}
+                          </strong>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </fieldset>
+      </DataSection>
+      <h2 className="management-heading">Gestione della piattaforma</h2>
       <div className="admin-overview">
         <button
           type="button"
@@ -662,478 +1116,6 @@ export function AdminPanel({
           {managementMessage}
         </p>
       ) : null}
-      <DataSection
-        className="registry-section"
-        titleId="narration-title"
-        header={
-        <div className="registry-heading">
-          <div>
-            <span className="section-index">Registro della lezione</span>
-            <h2 id="narration-title">{cls ? `Registro punti · ${cls}` : 'Registro punti'}</h2>
-            <p>
-              {new Date(date + 'T12:00:00').toLocaleDateString('it-IT', {
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-              })}
-            </p>
-            <p>
-              {filtered.length} pirati · {cls || 'tutte le classi'} ·{' '}
-              {subject || 'Materia da selezionare'}
-            </p>
-          </div>
-          <label>
-            Materia della lezione{' '}
-            <select
-              aria-label="Materia"
-              required
-              value={subject}
-              disabled={busy || autoSaving || dirtyIds.size > 0}
-              onChange={(e) => {
-                setSubject(e.target.value);
-                updateRegistryURL(cls, date, e.target.value);
-                setLoadedKey('');
-                setMessage('');
-                setModal(null);
-              }}
-            >
-              <option value="" disabled>
-                Seleziona una materia
-              </option>
-              <option value="TPSIT">TPSIT</option>
-              <option value="SER">SER</option>
-            </select>
-          </label>
-          <label>
-            Ciurma{' '}
-            <select
-              aria-label="Ciurma"
-              value={crew}
-              disabled={!cls}
-              onChange={(event) => setCrew(event.target.value)}
-            >
-              <option value="">Tutte le ciurme</option>
-              {crews
-                .filter((item) => item.class_code === cls)
-                .map((item) => (
-                  <option value={item.id} key={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-        </div>
-        }
-        upload={
-          <SectionExcelUpload
-            label="Narrazione"
-            endpoint="/api/admin/upload"
-            field="mode"
-            value="update"
-            description="Il foglio Update aggiorna il registro generale per data e studente. Conserva le righe fuori dal file, le lezioni per materia, i voti e lo storico."
-            disabled={busy || autoSaving || dirtyIds.size > 0}
-            onImported={refreshScores}
-          />
-        }
-      >
-        <div className="admin-toolbar">
-        <div className="admin-filters">
-          <strong>Filtri</strong>
-          <label>Cerca studente<input type="search" value={registrySearch} onChange={(event) => setRegistrySearch(event.target.value)} /></label>
-          <button type="button" className="button outline small" onClick={() => { setRegistrySearch(''); setCrew(''); }}>Azzera ricerca e ciurma</button>
-          <label>
-            Data
-            <input
-              type="date"
-              disabled={busy || autoSaving || dirtyIds.size > 0}
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value);
-                updateRegistryURL(cls, e.target.value);
-                setLoadedKey('');
-                setMessage('');
-                setModal(null);
-              }}
-            />
-          </label>
-          <label>
-            Classe
-            <select
-              aria-label="Classe"
-              value={cls}
-              disabled={busy || autoSaving || dirtyIds.size > 0}
-              onChange={(e) => {
-                setCls(e.target.value);
-                updateRegistryURL(e.target.value);
-                setRouteYear('');
-                setLoadedKey('');
-                setMessage('');
-                setModal(null);
-                setCrew('');
-              }}
-            >
-              <option value="">Seleziona una classe</option>
-              {classes.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-        <p aria-live="polite" className="admin-message">
-          {autoError ? (
-            <>
-              Salvataggio automatico non riuscito: {autoError}{' '}
-              <button type="button" onClick={() => setAutoError('')}>
-                Riprova
-              </button>
-            </>
-          ) : autoSaving || dirtyIds.size ? (
-            'Salvataggio automatico in corso…'
-          ) : (
-            'Le modifiche al registro vengono salvate automaticamente.'
-          )}
-        </p>
-        {message ? (
-          <p role="status" className="admin-message">
-            {message}
-          </p>
-        ) : null}
-        <p className="table-scroll-hint">
-          Clicca sulle intestazioni per ordinare. Scorri lateralmente per vedere tutte le colonne.
-        </p>
-        {!cls ? <p>Seleziona una classe per compilare il registro.</p> : null}
-        {cls && !subject ? <p>Seleziona una materia per compilare il registro.</p> : null}
-        <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-          <div className="table-wrap registry-table">
-            <table>
-              <thead>
-                <tr>
-                  {registryColumns.map(([key, label]) => (
-                    <th
-                      key={key}
-                      scope="col"
-                      aria-sort={
-                        sort.key === key
-                          ? sort.direction === 'asc'
-                            ? 'ascending'
-                            : 'descending'
-                          : 'none'
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="registry-sort-button"
-                        aria-label={`Ordina per ${label}`}
-                        onClick={() => changeSort(key)}
-                        disabled={
-                          busy ||
-                          (!textSortKeys.includes(key) &&
-                            (key === 'total' ? totalsLoadedKey !== totalsKey : !registryReady))
-                        }
-                      >
-                        {label}
-                        {sort.key === key ? (
-                          sort.direction === 'asc' ? (
-                            <ArrowUp size={13} aria-hidden="true" />
-                          ) : (
-                            <ArrowDown size={13} aria-hidden="true" />
-                          )
-                        ) : (
-                          <ArrowUpDown size={13} aria-hidden="true" />
-                        )}
-                      </button>
-                      {key === 'grades' ? (
-                        <button
-                          type="button"
-                          className="registry-grade-action"
-                          aria-label="Inserisci voti della classe"
-                          title="Inserisci voti della classe"
-                          disabled={!cls || !registryFiltered.length || !registryReady}
-                          onClick={() => setBulkGradesOpen(true)}
-                        >
-                          <Plus size={16} aria-hidden="true" />
-                        </button>
-                      ) : null}
-                      {key === 'presence' ? (
-                        <select
-                          aria-label="Imposta presenza per il gruppo"
-                          value=""
-                          disabled={busy || !registryWritable || !registryFiltered.length}
-                          onChange={(event) => {
-                            const presence = event.target.value;
-                            if (!presence) return;
-                            const ids = new Set(registryFiltered.map((user) => user.id));
-                            setRows((current) => current.map((row) =>
-                              ids.has(row.user_id)
-                                ? { ...row, presence, phone: presence === 'P' ? row.phone : '' }
-                                : row,
-                            ));
-                            setDirtyIds((current) => new Set([...current, ...ids]));
-                            setAutoError('');
-                          }}
-                        >
-                          <option value="">Imposta gruppo</option>
-                          <option value="P">Presente</option>
-                          <option value="A">Assente</option>
-                          <option value="A+">Assente A+</option>
-                        </select>
-                      ) : null}
-                      {key === 'presence' || key === 'phone' ? (
-                        <input
-                          type="checkbox"
-                          className="registry-select-all"
-                          aria-label={
-                            key === 'presence'
-                              ? 'Seleziona tutte le presenze'
-                              : 'Seleziona tutti i telefoni'
-                          }
-                          disabled={busy || !registryWritable || !registryFiltered.length}
-                          checked={
-                            !!registryFiltered.length &&
-                            registryFiltered.every(
-                              (u) =>
-                                (key === 'phone' && ['A', 'A+'].includes(rows.find((r) => r.user_id === u.id)?.presence || '')) ||
-                                rows.find((r) => r.user_id === u.id)?.[key] ===
-                                (key === 'presence' ? 'P' : '+'),
-                            )
-                          }
-                          ref={(node) => {
-                            if (node) {
-                              const count = registryFiltered.filter(
-                                (u) =>
-                                  (key === 'phone' && ['A', 'A+'].includes(rows.find((r) => r.user_id === u.id)?.presence || '')) ||
-                                  rows.find((r) => r.user_id === u.id)?.[key] ===
-                                  (key === 'presence' ? 'P' : '+'),
-                              ).length;
-                              node.indeterminate = count > 0 && count < registryFiltered.length;
-                            }
-                          }}
-                          onChange={(e) => {
-                            const value = e.target.checked ? (key === 'presence' ? 'P' : '+') : '';
-                            const ids = new Set(registryFiltered.map((u) => u.id));
-                            setRows((old) =>
-                              old.map((row) =>
-                                ids.has(row.user_id)
-                                  ? { ...row, [key]: key === 'phone' && ['A', 'A+'].includes(row.presence) ? '' : value }
-                                  : row,
-                              ),
-                            );
-                            setDirtyIds((old) => new Set([...old, ...ids]));
-                            setAutoError('');
-                          }}
-                        />
-                      ) : null}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sortedMembers.map((u) => {
-                  const r = rows.find((x) => x.user_id === u.id) || makeRow(u);
-                  const gradeSum = grades
-                    .filter((g) => g.user_id === u.id)
-                    .reduce((s, g) => s + g.points, 0);
-                  const dreamPoints = managedDreams
-                    .filter((dream) => dream.user_id === u.id && dream.date === date)
-                    .reduce((sum, dream) => sum + dream.points, 0);
-                  return (
-                    <tr key={u.id}>
-                      <td>
-                        <strong>
-                          {u.last_name} {u.first_name}
-                        </strong>
-                        <small>{u.class_code}</small>
-                      </td>
-                      <td>
-                        {(() => {
-                          const c = crews.find((c) => c.id === u.crew_id);
-                          return c ? (
-                            <span className="registry-crew">
-                              <CrewEmblem flag={c.flag} name={c.name} />
-                              <span>{c.name}</span>
-                            </span>
-                          ) : (
-                            '—'
-                          );
-                        })()}
-                      </td>
-                      <td>
-                        <fieldset
-                          className="registry-weapons"
-                          disabled={busy || !registryWritable}
-                          aria-label={`Armi di ${u.first_name}`}
-                        >
-                          {['Poseidon', 'Pluton', 'Uranus'].map((weapon) => (
-                            <label key={weapon}>
-                              <input
-                                type="checkbox"
-                                checked={r.weapon.split(', ').includes(weapon)}
-                                onChange={(event) => {
-                                  const selected = new Set(r.weapon ? r.weapon.split(', ') : []);
-                                  if (event.target.checked) selected.add(weapon);
-                                  else selected.delete(weapon);
-                                  change(u.id, {
-                                    weapon: ['Poseidon', 'Pluton', 'Uranus']
-                                      .filter((item) => selected.has(item))
-                                      .join(', '),
-                                  });
-                                }}
-                              />
-                              {weapon}
-                            </label>
-                          ))}
-                        </fieldset>
-                        {r.weapon.split(/,\s*/).includes('Pluton') &&
-                          grades.filter((grade) => grade.user_id === u.id).length !== 1 ? (
-                            <small>
-                              {grades.some((grade) => grade.user_id === u.id)
-                                ? 'Più voti: collega Pluton al voto nella scheda Voti.'
-                                : 'Pluton in attesa di un voto per questa data.'}
-                            </small>
-                          ) : null}
-                      </td>
-                      <td>
-                        <select
-                          aria-label={`Presenza di ${u.first_name}`}
-                          disabled={busy || !registryWritable}
-                          value={r.presence}
-                          onChange={(e) => change(u.id, { presence: e.target.value })}
-                        >
-                          <option value="">—</option>
-                          {['P', 'A', 'A+'].map((x) => (
-                            <option key={x}>{x}</option>
-                          ))}
-                        </select>
-                        <small className="points-chip">
-                          {presencePoints(r.presence, POINT_RULES)}
-                        </small>
-                      </td>
-                      <td>
-                        <select
-                          aria-label={`Telefono di ${u.first_name}`}
-                          disabled={busy || !registryWritable || ['A', 'A+'].includes(r.presence)}
-                          value={r.phone}
-                          onChange={(e) => change(u.id, { phone: e.target.value })}
-                        >
-                          <option value="+">+</option>
-                          <option value="">—</option>
-                        </select>
-                        <small className="points-chip">
-                          {r.phone === '+' ? `+${POINT_RULES.phone}` : '0'}
-                        </small>
-                      </td>
-                      <td>
-                        <input
-                          type="number"
-                          min="0"
-                          max="1000000"
-                          step="1"
-                          aria-label={`Bug di ${u.first_name}`}
-                          disabled={busy || !registryWritable}
-                          value={r.bug}
-                          onChange={(e) => {
-                            const count = Number(e.target.value);
-                            if (Number.isSafeInteger(count) && count >= 0 && count <= 1000000)
-                              change(u.id, { bug: count });
-                          }}
-                        />
-                        <small className="points-chip">+{r.bug * POINT_RULES.bug}</small>
-                      </td>
-                      <td>
-                        <input
-                          disabled={busy || !registryWritable}
-                          type="number"
-                          min="0"
-                          max="1000000"
-                          step="1"
-                          aria-label={`Ansia di ${u.first_name}`}
-                          value={r.anxiety}
-                          onChange={(e) => {
-                            const n = Number(e.target.value);
-                            if (Number.isSafeInteger(n) && n >= 0 && n <= 1000000)
-                              change(u.id, { anxiety: n });
-                          }}
-                        />
-                        <small className="points-chip">{r.anxiety * POINT_RULES.anxiety}</small>
-                      </td>
-                      <td>
-                        <small className="points-chip">{r.mystery ? POINT_RULES.mystery : 0}</small>
-                      </td>
-                      <td>
-                        <button
-                          className="table-action"
-                          onClick={() => {
-                            setSelected(u.id);
-                            setModal('multiverse');
-                          }}
-                          disabled={busy || !registryWritable}
-                        >
-                          {r.multiverse ? 'Dettagli' : 'Aggiungi'}
-                        </button>
-                        <small className="points-chip">+{r.multiverse_points}</small>
-                      </td>
-
-                      <td>
-                        <button
-                          className="table-action"
-                          onClick={() => {
-                            setSelected(u.id);
-                            setModal('grade');
-                          }}
-                          disabled={busy || !registryWritable}
-                        >
-                          Dettagli
-                        </button>
-                        <small className="points-chip">+{gradeSum}</small>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="table-action"
-                          disabled={!registryWritable || !u.crew_id}
-                          aria-label={`Indizi di ${u.first_name} ${u.last_name}`}
-                          onClick={() => setClueStudent(u)}
-                        >
-                          {clueCounts[u.id] ? `${clueCounts[u.id]} indizi` : 'Assegna'}
-                        </button>
-                      </td>
-                      <td>
-                        <strong title="Punti della giornata, comprese le modifiche non ancora salvate">
-                          {registryReady
-                            ? new Intl.NumberFormat('it-IT').format(
-                                dayPoints(r, POINT_RULES) +
-                                  gradeSum +
-                                  dreamPoints +
-                                  (importedPoints[u.id] ?? 0) +
-                                  (otherDailyPoints[u.id] ?? 0),
-                              )
-                            : '—'}
-                        </strong>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="table-action"
-                          aria-label={`Dettaglio punti di ${u.first_name} ${u.last_name}`}
-                          onClick={() => setPointsStudent(u)}
-                        >
-                          <Eye size={15} />
-                          <strong>
-                            {totalsLoadedKey === totalsKey
-                              ? new Intl.NumberFormat('it-IT').format(totals[u.id] ?? 0)
-                              : '—'}
-                          </strong>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </fieldset>
-      </DataSection>
       {modal === 'mysteries' ? (
         <Modal title="Misteri" onClose={() => setModal(null)}>
           <section className="admin-mysteries" id="admin-mysteries">

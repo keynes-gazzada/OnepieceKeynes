@@ -74,7 +74,7 @@ for (const width of [1440, 375]) {
         email: 'narratore@demo.local',
         name: 'Andrea Narratore',
         destination: '/narratore',
-        link: 'Narratore',
+        link: 'Narrazione',
       },
     ]) {
       await openMenu();

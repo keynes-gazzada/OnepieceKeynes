@@ -30,8 +30,9 @@ test('navigation and planning are reserved to the narrator', async ({ page }) =>
     'Home',
     'Classifiche',
     'Regole',
-    'Narratore',
+    'Narrazione',
     'Planning',
+    'Studenti',
   ]);
 });
 
@@ -50,8 +51,10 @@ test('planning supports editing and an Excel round trip', async ({ page }) => {
     has: page.getByRole('button', { name: 'Reti', exact: true }),
   });
   await lesson.getByRole('button', { name: 'Reti', exact: true }).click();
-  await panel.getByLabel(/^Argomento riga /).fill('Reti e protocolli');
-  await panel.getByRole('button', { name: 'Salva', exact: true }).click();
+  const topic = panel.getByLabel(/^Argomento riga /);
+  await topic.fill('Reti e protocolli');
+  await topic.press('Enter');
+  await expect(topic).toHaveCount(0);
   await expect(panel.locator('tbody')).toContainText('Reti e protocolli');
   const exported = await page.request.get('/api/planning?export=1&kind=planning');
   expect(exported.ok()).toBeTruthy();
@@ -105,12 +108,12 @@ test('rules edits persist and registry autosaves successive changes', async ({ p
   ).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Bug di Nami')).toHaveValue('2');
-  await page.getByLabel('mystery di Nami').check();
-  await expect(
-    page.getByText('Le modifiche al registro vengono salvate automaticamente.'),
-  ).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel('mystery di Luca')).toBeChecked();
+  await page.getByRole('button', { name: 'Misteri', exact: true }).click();
+  const mysteries = page.getByRole('dialog', { name: 'Misteri' });
+  await mysteries.getByLabel('Mistero risolto di Nami Rossi').click();
+  await expect(mysteries.getByLabel('Mistero risolto di Nami Rossi')).toBeChecked();
+  await expect(mysteries.getByLabel('Mistero risolto di Luca Bianchi')).toBeChecked();
+  await mysteries.getByRole('button', { name: 'Chiudi', exact: true }).click();
   await page.getByLabel('Poseidon').first().check();
   await page.getByLabel('Pluton').first().check();
   await expect(
@@ -119,6 +122,8 @@ test('rules edits persist and registry autosaves successive changes', async ({ p
   await page.reload();
   await expect(page.getByLabel('Poseidon').first()).toBeChecked();
   await expect(page.getByLabel('Pluton').first()).toBeChecked();
+  await expect(page.getByLabel('Pluton').first().locator('..').locator('img')).toHaveCSS('filter', 'none');
+  await expect(page.getByLabel('Uranus').first().locator('..').locator('img')).toHaveCSS('filter', 'grayscale(1)');
 });
 
 test('ranking shows crew totals and narrator can edit a point movement', async ({ page }) => {

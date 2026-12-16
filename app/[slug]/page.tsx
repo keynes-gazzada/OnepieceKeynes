@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Fragment } from 'react';
 import Image from 'next/image';
+import Form from 'next/form';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import {
@@ -17,12 +18,13 @@ import { AuthForm, ChangePassword, CrewEmblem } from '@/components/interactive';
 import { RulesPage } from '@/components/rules-page';
 import { ProfilePanels } from '@/components/profile-panels';
 import { MysteriesPage } from '@/components/mysteries-page';
+import { AncestralWeapons } from '@/components/ancestral-weapons';
 import { AdminPanel } from '@/components/admin-panel';
 import { StudentBounty } from '@/components/student-bounty';
 import { PlanningPage } from '@/components/planning-page';
 import { LeaderboardFilters, LeaderboardStudent } from '@/components/leaderboard-controls';
 import { currentUser, requireUser } from '@/lib/auth';
-import { isISODate } from '@/lib/dates';
+import { isISODate, todayInRome } from '@/lib/dates';
 import { scoringSettings } from '@/lib/scoring-settings';
 import { unifiedDaily } from '@/lib/unified-registry';
 import { studentPoints } from '@/lib/student-points';
@@ -50,8 +52,9 @@ const titles: Record<string, string> = {
   rotte: 'Rotte',
   misteri: 'Misteri',
   regole: 'Regole',
-  narratore: 'Narratore',
+  narratore: 'Narrazione',
   planning: 'Planning',
+  studenti: 'Studenti',
 };
 export async function generateMetadata({
   params,
@@ -153,13 +156,13 @@ export default async function Page({
   if (!titles[slug]) notFound();
   if (slug === 'regole') return <RulesPage />;
   const user = await requireUser();
-  if (slug === 'planning') {
+  if (slug === 'planning' || slug === 'studenti') {
     if (user.role !== 'admin') redirect('/profilo');
-    return <PlanningPage />;
+    return <PlanningPage key={slug} kind={slug === 'planning' ? 'planning' : 'students'} />;
   }
-  const settings = await scoringSettings();
-  const dailyPoints = (row: Daily) => calculateDailyPoints(row, settings.daily);
   if (slug === 'profilo') {
+    const settings = await scoringSettings();
+    const dailyPoints = (row: Daily) => calculateDailyPoints(row, settings.daily);
     if (user.role === 'admin') redirect('/narratore');
     const [crew, grades, pointEvents, daily, rankings, dreamScores, routes, crewMembers] =
       await Promise.all([
@@ -260,6 +263,7 @@ export default async function Page({
               {current ? `${current.year}° anno · ${current.ordinal}ª rotta` : user.class_code}
             </strong>
             <p>{current?.name || 'Rotta da assegnare'}</p>
+            <Link href="/rotte">Grand Line <ArrowRight size={15} aria-hidden="true" /></Link>
           </div>
         </div>
         <div className="profile-cards">
@@ -287,7 +291,7 @@ export default async function Page({
             <span className="section-index">Storico del pirata</span>
             <h2>La tua rotta in numeri</h2>
           </div>
-          <form action="/profilo" className="view-filters">
+          <Form key={String(query.anno || '')} action="/profilo" className="view-filters" scroll={false}>
             <label>
               Anno dello storico
               <select name="anno" defaultValue={typeof query.anno === 'string' ? query.anno : ''}>
@@ -299,7 +303,7 @@ export default async function Page({
             </label>
             <button type="submit" className="button navy small">Applica</button>
             <Link href="/profilo" className="button outline small">Azzera filtro</Link>
-          </form>
+          </Form>
           <p className="table-scroll-hint">Scorri lateralmente per vedere tutti i valori.</p>
           <div className="table-wrap">
             <table>
@@ -408,17 +412,38 @@ export default async function Page({
     );
     const selected = route ? routes.find((r) => r.year === year && r.ordinal === route) : null;
     const sameYear = routes.filter((r) => r.year === year);
-    const allRankings = selected
-      ? await leaderboardForRange(cls, selected.start_date, selected.end_date)
+    const range = selected
+      ? [selected.start_date, selected.end_date]
       : year && sameYear.length
-        ? await leaderboardForRange(cls, sameYear[0].start_date, sameYear.at(-1)!.end_date)
-        : await leaderboard(cls);
+        ? [sameYear[0].start_date, sameYear.at(-1)!.end_date]
+        : null;
+    const scope = (alias: string) => (cls ? ' AND u.class_code=?' : '') +
+      (range ? ' AND ' + alias + '.date BETWEEN ? AND ?' : '');
+    const scopeParams = [...(cls ? [cls] : []), ...(range || [])];
+    const [allRankings, crews, weaponRows] = await Promise.all([
+      range ? leaderboardForRange(cls, range[0], range[1]) : leaderboard(cls),
+      all<Crew>(cls ? 'SELECT * FROM crews WHERE class_code=?' : 'SELECT * FROM crews', ...(cls ? [cls] : [])),
+      all<{ user_id: number; weapon: string }>(
+        "SELECT d.user_id,d.weapon FROM daily d JOIN users u ON u.id=d.user_id WHERE u.role='student' AND d.weapon<>''" + scope('d') +
+        " UNION SELECT g.user_id,'Pluton' AS weapon FROM grades g JOIN users u ON u.id=g.user_id " +
+        "JOIN imported_rows x ON x.sheet='__weapon:grade:' || CAST(g.id AS TEXT) WHERE u.role='student'" + scope('g'),
+        ...scopeParams, ...scopeParams,
+      ),
+    ]);
     const search = typeof query.cerca === 'string' ? query.cerca.trim().slice(0, 100) : '';
-    const rankings = search ? allRankings.filter((student) => `${student.last_name} ${student.first_name}`.toLocaleLowerCase('it-IT').includes(search.toLocaleLowerCase('it-IT'))) : allRankings;
-    const crews = await all<Crew>(
-      cls ? 'SELECT * FROM crews WHERE class_code=?' : 'SELECT * FROM crews',
-      ...(cls ? [cls] : []),
-    );
+    const rankings = search ? allRankings.filter((student) => (student.last_name + ' ' + student.first_name).toLocaleLowerCase('it-IT').includes(search.toLocaleLowerCase('it-IT'))) : allRankings;
+    const weaponsByStudent = new globalThis.Map<number, Set<string>>();
+    for (const row of weaponRows) {
+      const weapons = weaponsByStudent.get(row.user_id) || new Set<string>();
+      for (const weapon of row.weapon.split(/,\s*/)) weapons.add(weapon);
+      weaponsByStudent.set(row.user_id, weapons);
+    }
+    const crewsById = new globalThis.Map(crews.map((crew) => [crew.id, crew]));
+    const crewScores = new globalThis.Map<number, number>();
+    for (const student of allRankings) {
+      if (student.crew_id === null) continue;
+      crewScores.set(student.crew_id, (crewScores.get(student.crew_id) || 0) + student.score);
+    }
     return (
       <div className="container page onepiece-page leaderboard-page">
         <Heading
@@ -461,14 +486,8 @@ export default async function Page({
               </thead>
               <tbody>
                 {crews
-                  .map((crew) => ({
-                    ...crew,
-                    total: allRankings
-                      .filter((student) => student.crew_id === crew.id)
-                      .reduce((sum, student) => sum + student.score, 0),
-                    count: allRankings.filter((student) => student.crew_id === crew.id).length,
-                  }))
-                  .filter((crew) => crew.count > 0)
+                  .filter((crew) => crewScores.has(crew.id))
+                  .map((crew) => ({ ...crew, total: crewScores.get(crew.id)! }))
                   .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'it'))
                   .map((crew, index) => (
                     <tr key={crew.id}>
@@ -501,22 +520,28 @@ export default async function Page({
           </div>
           {rankings.length ? (
             rankings.map((p) => {
-              const crew = crews.find((c) => c.id === p.crew_id);
+              const crew = p.crew_id === null ? undefined : crewsById.get(p.crew_id);
               return (
-                <div key={p.id} className={`leader-row ${p.position <= 3 ? 'top-three' : ''}`}
-                  style={crew?.flag?.startsWith('/images/') ? { backgroundImage: `linear-gradient(rgba(247, 231, 195, .9), rgba(247, 231, 195, .9)), url("${encodeURI(crew.flag)}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
+                <div
+                  key={p.id}
+                  className={`leader-row ${p.position <= 3 ? 'top-three' : ''}`}
+                  style={
+                    crew?.flag?.startsWith('/images/')
+                      ? { backgroundImage: `linear-gradient(rgb(247 231 195 / 90%), rgb(247 231 195 / 90%)), url("${encodeURI(crew.flag)}")` }
+                      : undefined
+                  }
+                >
                   <span className="rank">{String(p.position).padStart(2, '0')}</span>
                   <Bounty firstName={p.first_name} lastName={p.last_name} score={p.score} compact />
                   <div className="leader-name">
-                    {user.role === 'admin' ? <LeaderboardStudent student={p} /> : null}
-                    <span>
+                    {user.role === 'admin' ? <LeaderboardStudent student={p} /> : <b>{p.last_name} {p.first_name}</b>}
+                    <AncestralWeapons used={[...(weaponsByStudent.get(p.id) || [])]} groupLabel="Armi ancestrali utilizzate nel periodo" />
+                    <span className="leader-crew">
+                      <CrewEmblem flag={crew?.flag} name={crew?.name} />
                       {p.class_code} · {crew?.name || 'Senza ciurma'}
                     </span>
                   </div>
-                  <div className="leader-crew">
-                    <CrewEmblem flag={crew?.flag} name={crew?.name} />
-                    <span>{crew?.name || '—'}</span>
-                  </div>
+                  <data className="leader-score" value={p.score}>{money(p.score)} ฿</data>
                 </div>
               );
             })
@@ -539,7 +564,7 @@ export default async function Page({
           title="La Grand Line"
           sub="Il percorso della tua classe, isola dopo isola."
         />
-        <form action="/rotte" className="view-filters">
+        <Form key={String(query.anno || '')} action="/rotte" className="view-filters" scroll={false}>
           <label>
             Anno delle rotte
             <select name="anno" defaultValue={typeof query.anno === 'string' ? query.anno : ''}>
@@ -551,7 +576,7 @@ export default async function Page({
           </label>
           <button type="submit" className="button navy small">Applica</button>
           <Link href="/rotte" className="button outline small">Azzera filtro</Link>
-        </form>
+        </Form>
         <div className="routes-list">
           {[...new Set(routes.map((r) => r.year))].filter((year) => !query.anno || String(year) === query.anno).map((year) => (
             <section key={year} className="year-section">
@@ -605,7 +630,8 @@ export default async function Page({
   }
   if (slug === 'narratore') {
     if (user.role !== 'admin') redirect('/profilo');
-    const [users, narrators, crews, routes, mysteries, dreams] = await Promise.all([
+    const [settings, users, narrators, crews, routes, mysteries, dreams] = await Promise.all([
+      scoringSettings(),
       all<User>(
         "SELECT id,email,first_name,last_name,class_code,role,crew_id,roles,last_password_change FROM users WHERE role='student' ORDER BY class_code,last_name",
       ),
@@ -638,7 +664,7 @@ export default async function Page({
       <div className="container page onepiece-page admin-page">
         <Heading
           eyebrow="Pannello di bordo"
-          title="Narratore"
+          title="Narrazione"
           sub="Aggiorna la giornata, importa i dati e gestisci rotte e ruoli."
         />
         <AdminPanel
@@ -648,7 +674,7 @@ export default async function Page({
           initialDate={
             typeof query.data === 'string' && isISODate(query.data)
               ? query.data
-              : new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' })
+              : todayInRome()
           }
           settings={settings}
           users={users}

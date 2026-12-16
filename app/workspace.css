@@ -1,0 +1,591 @@
+main {
+  --workspace-selected: color-mix(in srgb, var(--op-yellow) 28%, var(--op-paper-light));
+}
+.sr-only,
+.skip-link:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-link:focus {
+  position: fixed;
+  inset: 8px auto auto 8px;
+  z-index: 100;
+  padding: 12px;
+  background: var(--op-paper-light);
+  color: var(--op-ink);
+}
+#contenuto {
+  scroll-margin-top: 78px;
+}
+.topnav .nav-links a[aria-current='page'] {
+  border-color: var(--op-yellow);
+  box-shadow: inset 0 -3px var(--op-yellow);
+}
+.topnav .nav-links a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.nav-user > a {
+  color: inherit;
+  padding: 12px 4px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+:where(.workspace-filters, .planning-section, .home-shortcuts, .rules-index) :focus-visible {
+  outline: 2px solid var(--op-red);
+  outline-offset: 2px;
+}
+
+.onepiece-page {
+  padding-top: clamp(18px, 3vw, 36px);
+}
+.onepiece-page .page-heading,
+.rules-intro {
+  min-height: 0;
+  margin: 0 0 20px;
+  padding: 8px 0 16px;
+}
+.onepiece-page .page-heading h1,
+.rules-intro h1 {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+}
+.onepiece-page .page-heading p,
+.rules-intro p {
+  margin-top: 6px;
+  font-size: 1rem;
+  font-weight: 500;
+  text-shadow: none;
+}
+.onepiece-page .page-heading h1 {
+  margin-top: 6px;
+  line-height: 1.05;
+}
+.home-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 14px;
+  padding-block: 20px;
+}
+.home-shortcuts a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 700;
+}
+.home-shortcuts a:hover {
+  color: var(--op-red);
+}
+.rules-guide .rules-layout {
+  padding-top: 8px;
+  gap: clamp(18px, 4vw, 48px);
+}
+.rules-index a {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+}
+.rules-chapter p {
+  text-align: start;
+}
+
+.workspace-filters,
+.admin-toolbar .workspace-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  width: 100%;
+}
+.workspace-filters label,
+.planning-dates label {
+  display: grid;
+  gap: 4px;
+  font: 700 13px var(--ui);
+  color: var(--op-ink);
+  min-width: 0;
+}
+.workspace-filters input,
+.workspace-filters select,
+.planning-dates input,
+.mobile-sort select {
+  min-height: 44px;
+  max-width: 100%;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--op-ink);
+  background: var(--op-paper-light);
+  color: var(--op-ink);
+  font: 15px var(--ui);
+}
+.workspace-filters .button,
+.planning-dates .button,
+.planning-tools .button {
+  min-height: 44px;
+}
+.workspace-filters .filter-count {
+  flex: 1 1 100%;
+  color: var(--op-ink);
+  font-size: 13px;
+}
+.registry-section .admin-toolbar {
+  padding: 12px;
+  margin: 12px 0;
+  border-top-width: 1px;
+}
+.admin-page .registry-section {
+  padding-top: 14px;
+  margin-top: 0;
+}
+.admin-page .registry-heading {
+  margin-bottom: 6px;
+}
+.registry-heading h2 {
+  font-size: clamp(1.75rem, 4vw, 2.8rem);
+}
+.registry-section .planning-hint {
+  color: var(--op-ink);
+}
+.admin-page .management-heading {
+  margin-top: 38px;
+}
+.admin-page .admin-overview {
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 12px;
+}
+.admin-page .admin-overview .admin-tile {
+  min-height: 0;
+  padding: 12px;
+  box-shadow: none;
+}
+.admin-page .admin-overview > section {
+  grid-column: 1 / -1;
+  order: 1;
+}
+.admin-page .admin-overview .mystery-tile {
+  grid-column: auto;
+}
+.admin-page .admin-overview .roles-editor {
+  max-height: 220px;
+}
+
+.planning-page.container {
+  max-width: 1440px;
+}
+.planning-section {
+  border-width: 1px;
+  padding: clamp(12px, 2vw, 22px);
+}
+.planning-section .planning-header {
+  margin-bottom: 10px;
+}
+.planning-header h2 {
+  font-size: 1.3rem;
+}
+.planning-section .workspace-filters {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.planning-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.planning-dates p {
+  margin: 0;
+  flex: 1 1 240px;
+  align-self: center;
+  font-size: 14px;
+}
+.planning-table {
+  overflow: auto;
+  box-shadow: none;
+  max-height: min(60dvh, 680px);
+  border: 1px solid var(--line);
+  scroll-padding-top: 44px;
+}
+.planning-table table {
+  width: 100%;
+  min-width: 0;
+}
+.planning-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.planning-table th,
+.planning-table td {
+  min-width: 0;
+  padding: 6px 8px;
+}
+.planning-table td.primary-cell {
+  font-weight: 800;
+}
+.planning-table td:last-child,
+.planning-row-actions {
+  min-width: 0;
+}
+.planning-table td[data-label='Argomento'],
+.planning-table td[data-label='Note'] {
+  min-width: 120px;
+}
+.planning-table tr:hover td {
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+}
+.planning-table tr[data-selected='true'] td {
+  background: var(--workspace-selected);
+}
+.planning-table tr[data-today='true'] td:first-child {
+  box-shadow: inset 4px 0 var(--op-red);
+}
+.today-label {
+  display: block;
+  padding-left: 5px;
+  color: var(--op-red);
+  font-size: 12px;
+}
+.column-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.column-sort:focus-visible {
+  outline: 2px solid var(--op-yellow);
+}
+.planning-table .table-action {
+  min-height: 36px;
+}
+.workspace-filters .mobile-sort {
+  display: none;
+}
+.annual-roster {
+  margin: 22px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+.annual-roster summary {
+  min-height: 32px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.annual-roster .planning-import-all {
+  margin: 8px 0 0;
+}
+.section-excel-upload .planning-hint {
+  color: var(--op-ink);
+}
+.planning-upload[data-dragging='true'] {
+  outline: 2px dashed var(--op-red);
+  outline-offset: 3px;
+  background: var(--op-yellow);
+}
+.planning-upload:has(input:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+.import-summary {
+  display: block;
+  margin-top: 4px;
+}
+.workspace-skeleton {
+  width: min(320px, 75%);
+  min-height: 40px;
+  margin-block: 16px;
+  background: color-mix(in srgb, var(--op-ink) 12%, transparent);
+}
+.workspace-skeleton-table {
+  width: 100%;
+  min-height: 180px;
+  background: repeating-linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--op-ink) 11%, transparent) 0 32px,
+    transparent 32px 38px
+  );
+}
+
+.ancestral-weapons {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0;
+}
+.ancestral-weapons .ancestral-weapon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  background: var(--op-paper-light);
+}
+.ancestral-weapon img {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  transition:
+    filter 0.16s,
+    opacity 0.16s;
+}
+.ancestral-weapon[data-used='false'] img {
+  filter: grayscale(1);
+  opacity: 0.72;
+}
+.ancestral-weapon[data-used='true'] {
+  border-color: var(--op-ink);
+}
+.ancestral-weapon .weapon-indicator {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  background: var(--op-paper-light);
+  color: var(--op-ink);
+  font: 800 12px/1 var(--ui);
+}
+.ancestral-weapon[data-used='true'] .weapon-indicator {
+  background: var(--op-ink);
+  color: var(--op-paper-light);
+}
+.ancestral-weapons .ancestral-weapon input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ancestral-weapon input:disabled {
+  cursor: default;
+}
+.ancestral-weapon:focus-within {
+  outline: 2px solid var(--op-red);
+  outline-offset: 2px;
+}
+
+.leaderboard-page .filter-bar {
+  box-shadow: none;
+}
+.leaderboard-page .inline-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  min-width: 0;
+  max-width: 100%;
+}
+.leaderboard-page .inline-filters :is(input, select) {
+  max-width: 100%;
+  min-height: 44px;
+}
+.leaderboard-page .inline-filters label {
+  flex: 1 1 160px;
+  max-width: 240px;
+}
+.leaderboard-page .inline-filters input {
+  width: 100%;
+}
+.leaderboard-page .leaderboard .leader-row {
+  grid-template-columns: 52px 88px minmax(0, 1fr) max-content;
+  min-height: 0;
+  gap: 12px;
+  padding: 10px 14px;
+  color: var(--op-ink);
+  background-color: var(--op-paper-light);
+  background-position: center;
+  background-size: cover;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+}
+.leaderboard-page .leaderboard .leader-row.top-three {
+  background-color: var(--op-paper);
+}
+.leaderboard-page .leader-row .rank {
+  grid-area: auto;
+  font-size: 1.4rem;
+}
+.leaderboard-page .leader-row .student-bounty.compact {
+  grid-area: auto;
+  width: min(100%, 88px);
+}
+.leaderboard-page .leader-row .leader-name {
+  grid-area: auto;
+  min-width: 0;
+}
+.leaderboard-page .leader-row .leader-name > b {
+  display: block;
+}
+.leaderboard-page .leader-student-link {
+  position: static;
+  inset: auto;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  color: var(--op-ink);
+  font: 800 1rem var(--ui);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.leaderboard-page .leader-row .leader-crew {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--op-ink);
+}
+.leaderboard-page .leader-crew .crew-emblem {
+  width: 19px;
+  height: 19px;
+}
+.leaderboard-page .leader-row .leader-score {
+  grid-area: auto;
+  color: var(--op-ink);
+  font: 800 clamp(1rem, 2.5vw, 1.4rem) var(--ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .workspace-filters label {
+    flex: 1 1 135px;
+  }
+  .workspace-filters input,
+  .workspace-filters select {
+    width: 100%;
+  }
+  .workspace-filters .mobile-sort {
+    display: grid;
+  }
+  .planning-table {
+    scroll-padding-top: 4px;
+  }
+  .planning-table table,
+  .planning-table tbody {
+    display: block;
+  }
+  .planning-table thead {
+    display: none;
+  }
+  .planning-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .planning-table td {
+    display: grid;
+    padding: 4px;
+    border: 0;
+  }
+  .planning-table td::before {
+    content: attr(data-label);
+    font-size: 12px;
+    color: var(--op-ink);
+  }
+  .planning-table td.primary-cell,
+  .planning-table td:last-child {
+    grid-column: 1 / -1;
+  }
+  .planning-table td[data-label='Argomento'],
+  .planning-table td[data-label='Note'] {
+    min-width: 0;
+  }
+  .planning-table .planning-cell {
+    padding: 0;
+  }
+  .planning-table .table-action {
+    min-height: 44px;
+  }
+  .planning-table tr[data-selected='true'] {
+    background: var(--workspace-selected);
+  }
+  .planning-table tr[data-today='true'] td:first-child {
+    box-shadow: none;
+  }
+  .leaderboard-page .leaderboard .leader-row {
+    grid-template-columns: 24px minmax(40px, 64px) minmax(0, 1fr);
+    gap: 5px 8px;
+    padding: 8px;
+  }
+  .leaderboard-page .leader-row .leader-score {
+    grid-column: 3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ancestral-weapon img {
+    transition: none;
+  }
+}
+
+.import-help {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.import-help summary {
+  display: list-item;
+  width: fit-content;
+  min-height: 32px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+.import-help p {
+  margin: 4px 0 8px;
+}
+
+.import-preview-rows {
+  margin-bottom: 12px;
+}
+.import-preview-rows summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.import-preview-rows ol {
+  max-height: 260px;
+  overflow: auto;
+  padding-left: 24px;
+}
+.import-preview-rows li + li {
+  margin-top: 10px;
+}
+.import-preview-rows dl {
+  margin: 4px 0;
+}
+.import-preview-rows dl > div {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) minmax(0, 3fr);
+  gap: 8px;
+  padding-block: 3px;
+}
+.import-preview-rows dt {
+  font-weight: 700;
+}
+.import-preview-rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

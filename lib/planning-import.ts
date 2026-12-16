@@ -1,11 +1,18 @@
+import { createHash } from 'node:crypto';
 import type { Cell, Worksheet } from 'exceljs';
 import type { DatabaseSync } from 'node:sqlite';
 import type { SqlDatabase } from './sql-database.ts';
+import { describeImportRow, importPreviewLimit, type ImportPreviewRow } from './import-preview.ts';
 import { isISODate } from './dates.ts';
-import { planningSheet, validatePlanningValues, type PlanningValues } from './planning.ts';
+import {
+  planningFields,
+  planningSheet,
+  validatePlanningValues,
+  type PlanningValues,
+} from './planning.ts';
 
 type ImportDatabase = DatabaseSync | SqlDatabase;
-export type StudentImportRow = { row: number; values: PlanningValues };
+export type StudentImportRow = { row: number; values: PlanningValues; clear: string[] };
 
 export function importKey(value: unknown) {
   return String(value ?? '')
@@ -71,23 +78,20 @@ export function parsePlanningSheet(
     topic: col('Argomento'),
     notes: col('Note'),
   };
-  if (
-    !fields.date ||
-    !fields.classCode ||
-    !fields.subject ||
-    !fields.coTeacher ||
-    !fields.topic ||
-    !fields.notes
-  )
+  const idColumn = options.includeRowId ? col('ID riga') : 0;
+  const versionColumn = options.includeRowId ? col('Versione riga') : 0;
+  if (!options.includeRowId && Object.values(fields).some((column) => !column))
     throw new Error(
       'Il foglio Planning deve contenere Data, Classe, Disciplina, Codocente, Argomento e Note.',
     );
-  const idColumn = options.includeRowId ? col('ID riga') : 0;
-  const versionColumn = options.includeRowId ? col('Versione riga') : 0;
+  if (!idColumn && (!fields.date || !fields.classCode || !fields.subject || !fields.coTeacher))
+    throw new Error('Planning: indica ID riga oppure Data, Classe, Disciplina e Codocente.');
   const result: PlanningValues[] = [];
   rows(sheet, (index) => {
     const row = sheet.getRow(index);
-    const rawDate = value(row.getCell(fields.date));
+    const rawDate = fields.date ? value(row.getCell(fields.date)) : '';
+    const id = idColumn ? text(row.getCell(idColumn)) : '';
+    const get = (column: number) => (column ? text(row.getCell(column)) : '');
     let date =
       rawDate instanceof Date ? rawDate.toISOString().slice(0, 10) : String(rawDate ?? '').trim();
     const italian = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(date);
@@ -95,17 +99,24 @@ export function parsePlanningSheet(
       date = `${italian[3]}-${italian[2].padStart(2, '0')}-${italian[1].padStart(2, '0')}`;
     const values = {
       date,
-      classCode: text(row.getCell(fields.classCode)).toLocaleUpperCase('it-IT'),
-      subject: text(row.getCell(fields.subject)),
-      coTeacher: text(row.getCell(fields.coTeacher)),
-      topic: text(row.getCell(fields.topic)),
-      notes: text(row.getCell(fields.notes)),
+      classCode: get(fields.classCode).toLocaleUpperCase('it-IT'),
+      subject: get(fields.subject),
+      coTeacher: get(fields.coTeacher),
+      topic: get(fields.topic),
+      notes: get(fields.notes),
     };
-    if (Object.values(values).every((entry) => !entry)) return;
-    const valid = validatePlanningValues('planning', values);
-    if (!valid || !isISODate(valid.date))
-      throw new Error(`Planning, riga ${index}: controlla la data.`);
-    if (idColumn) valid._rowId = text(row.getCell(idColumn));
+    if (!id && Object.values(values).every((entry) => !entry)) return;
+    const error = 'Planning, riga ' + index + ': controlla ID, data e campi identificativi.';
+    if (!id && (!fields.classCode || !fields.subject || !fields.coTeacher || !isISODate(date)))
+      throw new Error(error);
+    if (fields.date && !isISODate(date)) throw new Error(error);
+    const valid = validatePlanningValues('planning', values, { partial: Boolean(id) });
+    if (!valid || (id && !/^[1-9]\d*$/.test(id))) throw new Error(error);
+    for (const [field, column] of Object.entries(fields)) {
+      if (!column) delete valid[field];
+    }
+    if (options.includeRowId) valid._sourceRow = String(index);
+    if (id) valid._rowId = id;
     if (versionColumn) valid._rowVersion = text(row.getCell(versionColumn));
     result.push(valid);
   });
@@ -125,9 +136,10 @@ export function parseStudentsSheet(sheet: Worksheet): StudentImportRow[] {
     device: col('Pc/Tablet'),
     certification: col('Certificazione'),
     printTests: col('Stampa verifiche'),
+    _studentId: col('ID studente'),
   };
-  if (!fields.classCode || !fields.student || !fields.crew)
-    throw new Error('Il foglio Studenti deve contenere Classe, Alunno/a e Ciurma.');
+  if (!fields.classCode || !fields.student)
+    throw new Error('Il foglio Studenti deve contenere Classe e Alunno/a.');
   const result: StudentImportRow[] = [];
   const seen = new Set<string>();
   rows(sheet, (index) => {
@@ -152,13 +164,23 @@ export function parseStudentsSheet(sheet: Worksheet): StudentImportRow[] {
       printTests: get(fields.printTests),
     };
     if (Object.values(values).every((entry) => !entry)) return;
+    const clear = Object.keys(values).filter(
+      (field) =>
+        !['classCode', 'student'].includes(field) &&
+        values[field as keyof typeof values] === '[vuoto]',
+    );
+    for (const field of clear) values[field as keyof typeof values] = '';
     const valid = validatePlanningValues('students', values);
     if (!valid) throw new Error(`Studenti, riga ${index}: controlla classe, alunno e orari.`);
-    const identity = `${importKey(valid.classCode)}|${importKey(valid.student)}`;
+    const id = get(fields._studentId);
+    if (id && !/^[1-9]\d*$/.test(id))
+      throw new Error('Studenti, riga ' + index + ': ID studente non valido.');
+    if (id) valid._studentId = id;
+    const identity = id || importKey(valid.classCode) + '|' + importKey(valid.student);
     if (seen.has(identity))
       throw new Error(`Studenti, riga ${index}: studente duplicato nella stessa classe.`);
     seen.add(identity);
-    result.push({ row: index, values: valid });
+    result.push({ row: index, values: valid, clear });
   });
   return result;
 }
@@ -180,7 +202,7 @@ export async function createPlanningStudentSync(
     raw: row.data,
     values: JSON.parse(row.data) as PlanningValues,
   }));
-  return async (userId: number, values: PlanningValues) => {
+  return async (userId: number, values: PlanningValues, clear: string[] = []) => {
     const linked = records.filter((row) => row.values._studentId === String(userId));
     const unlinked = records.filter(
       (row) =>
@@ -206,8 +228,11 @@ export async function createPlanningStudentSync(
       merged.entry = values.entry;
       merged.exit = values.exit;
     }
+    for (const field of clear) merged[field] = '';
     if (sectionMerge && !validatePlanningValues('students', merged))
-      throw new Error(`Studenti: controlla i dati uniti per ${values.student}, ${values.classCode}.`);
+      throw new Error(
+        `Studenti: controlla i dati uniti per ${values.student}, ${values.classCode}.`,
+      );
     if (current) {
       const raw = JSON.stringify(merged);
       if (sectionMerge && raw === current.raw) return;
@@ -231,4 +256,118 @@ export async function createPlanningStudentSync(
       });
     }
   };
+}
+
+export class PlanningMergeError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+export const planningRowVersion = (data: string) => createHash('sha256').update(data).digest('hex');
+
+export async function mergePlanningRows(
+  db: ImportDatabase,
+  incoming: PlanningValues[],
+  before: { id: number; data: string }[],
+  preview = false,
+) {
+  type StoredRow = (typeof before)[number];
+  const sheet = planningSheet('planning');
+  const byId = new Map(before.map((row) => [String(row.id), row]));
+  const byKey = new Map<string, StoredRow[]>();
+  const naturalKey = (values: PlanningValues) =>
+    JSON.stringify([
+      values.date,
+      ...['classCode', 'subject', 'coTeacher'].map((field) => importKey(values[field])),
+    ]);
+  for (const row of before) {
+    const key = naturalKey(JSON.parse(row.data));
+    const group = byKey.get(key) || [];
+    group.push(row);
+    byKey.set(key, group);
+  }
+  const explicitIds = new Set(incoming.map((row) => row._rowId).filter(Boolean));
+  const seen = new Set<string>();
+  const changes = {
+    added: 0,
+    updated: 0,
+    unchanged: 0,
+    retained: before.length,
+    rows: [] as ImportPreviewRow[],
+  };
+  const merged = incoming.map(({ _rowId, _rowVersion, _sourceRow, ...values }) => {
+    const where = _sourceRow ? 'Planning, riga ' + _sourceRow + ': ' : 'Planning: ';
+    const key = naturalKey(values);
+    const candidates = (byKey.get(key) || []).filter((row) => !explicitIds.has(String(row.id)));
+    if (_rowId && !byId.has(_rowId))
+      throw new PlanningMergeError(
+        where + 'un ID riga non esiste più. Scarica il modello aggiornato.',
+      );
+    if (!_rowId && candidates.length > 1)
+      throw new PlanningMergeError(
+        where + 'più lezioni con la stessa chiave. Usa gli ID del modello Excel.',
+      );
+    const current = _rowId ? byId.get(_rowId) : candidates[0];
+    const identity = current ? String(current.id) : key;
+    if (seen.has(identity))
+      throw new PlanningMergeError(where + 'due righe hanno la stessa chiave.');
+    seen.add(identity);
+    const previous = current ? (JSON.parse(current.data) as PlanningValues) : {};
+    const next = { ...previous, ...values };
+    const data = JSON.stringify(next);
+    const unchanged =
+      current &&
+      Object.entries(values).every(([field, value]) => (previous[field] ?? '') === value);
+    if (_rowVersion && !unchanged && (!current || _rowVersion !== planningRowVersion(current.data)))
+      throw new PlanningMergeError(
+        where + 'una riga è cambiata dopo l’esportazione. Scarica il modello aggiornato.',
+        409,
+      );
+    if (current) changes.retained--;
+    if (unchanged) changes.unchanged++;
+    else {
+      if (current) changes.updated++;
+      else changes.added++;
+      if (preview && changes.rows.length < importPreviewLimit) {
+        const label = [next.date, next.classCode, next.subject].filter(Boolean).join(' · ');
+        changes.rows.push(
+          describeImportRow(label, current ? previous : undefined, next, planningFields.planning),
+        );
+      }
+    }
+    return { current, data, unchanged, where, key: naturalKey(JSON.parse(data)) };
+  });
+  const changedKeys = new Set(
+    merged
+      .filter((row) => row.current && naturalKey(JSON.parse(row.current.data)) !== row.key)
+      .map((row) => row.current!.id),
+  );
+  const existingKeys = new Set(
+    before.filter((row) => !changedKeys.has(row.id)).map((row) => naturalKey(JSON.parse(row.data))),
+  );
+  for (const row of merged) {
+    if (row.current && !changedKeys.has(row.current.id)) continue;
+    if (existingKeys.has(row.key))
+      throw new PlanningMergeError(
+        row.where +
+          'questa combinazione di data, classe, materia e codocente appartiene già a un’altra lezione.',
+        409,
+      );
+    existingKeys.add(row.key);
+  }
+  if (!preview) {
+    for (const { current, data, unchanged } of merged) {
+      if (unchanged) continue;
+      if (current)
+        await db
+          .prepare('UPDATE imported_rows SET data=? WHERE id=? AND sheet=?')
+          .run(data, current.id, sheet);
+      else await db.prepare('INSERT INTO imported_rows(sheet,data) VALUES(?,?)').run(sheet, data);
+    }
+  }
+  return changes;
 }

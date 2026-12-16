@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('Pluton collega un solo voto, anche inserito dopo, e ripristina i punti', async ({ request }) => {
   expect((await request.post('/api/auth/login', { data: { email: 'narratore@demo.local', password: 'Demo1234!' } })).ok()).toBeTruthy();
-  const date = '2027-03-04';
+  const date = '2027-04-04';
   const row = { user_id: 2, presence: 'P', phone: '', weapon: 'Pluton' };
   const registry = (weapon: string) => request.post('/api/admin/registry', { data: { date, subject: 'TPSIT', rows: [{ ...row, weapon }] } });
   const grade = (value: number) => request.post('/api/admin/grade', { data: { date, type: 'verifica', user_id: 2, grade: value } });

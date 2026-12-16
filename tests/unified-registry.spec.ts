@@ -233,34 +233,35 @@ test('bulk columns respect crew filters and multiple bugs and multiverses persis
   });
   await page.goto('/narratore?classe=3CI&materia=TPSIT');
   await page.getByLabel('Data', { exact: true }).fill('2027-03-02');
-  await expect(page.getByRole('button', { name: 'Salva registro', exact: true })).toBeEnabled();
-  await page.getByLabel('Seleziona tutte le presenze').check();
+  await expect(page.getByLabel('Presenza di Nami')).toBeEnabled();
+  const bulkPresence = page.getByRole('checkbox', { name: 'Seleziona tutte le presenze visibili' });
   await page.getByLabel('Seleziona tutti i telefoni').check();
-  await expect(page.getByLabel('Presenza di Nami')).toHaveValue('P');
   await page.getByLabel('Presenza di Nami').selectOption('A');
-  expect(
-    await page
-      .getByLabel('Seleziona tutte le presenze')
-      .evaluate((node: HTMLInputElement) => node.indeterminate),
-  ).toBe(true);
-  await page.getByLabel('Seleziona tutte le presenze').check();
+  await expect(page.getByLabel('Telefono di Nami')).toHaveValue('');
+  await bulkPresence.check();
+  await expect(page.getByLabel('Presenza di Nami')).toHaveValue('P');
   await page.getByLabel('Ciurma', { exact: true }).selectOption('1');
+  await bulkPresence.uncheck();
+  await expect(page.getByLabel('Presenza di Nami')).toHaveValue('A');
+  await page.getByLabel('Ciurma', { exact: true }).selectOption('');
+  await expect(page.getByLabel('Presenza di Marta')).toHaveValue('P');
+  await page.getByLabel('Ciurma', { exact: true }).selectOption('1');
+  await bulkPresence.check();
   await page.getByLabel('Seleziona tutti i telefoni').uncheck();
   await page.getByLabel('Ciurma', { exact: true }).selectOption('');
   await expect(page.getByLabel('Telefono di Nami')).toHaveValue('');
   await expect(page.getByLabel('Telefono di Marta')).toHaveValue('+');
   await page.getByLabel('Bug di Nami').fill('3');
   const row = page.locator('.registry-table tbody tr').filter({ hasText: 'Rossi Nami' });
-  await row.locator('td').nth(8).getByRole('button').click();
+  await row.locator('td').nth(7).getByRole('button').click();
   await page.getByText('Registrazione giornaliera precedente').click();
   await page.getByLabel('Numero di multiversi').fill('2');
   await page.getByRole('button', { name: 'Conferma', exact: true }).click();
-  await expect(row.locator('td').nth(11)).toHaveText('310');
-  await page.getByRole('button', { name: 'Salva registro', exact: true }).click();
-  await expect(page.locator('.registry-section [role="status"]')).toContainText('salvato');
+  await expect(row.locator('td').nth(10)).toHaveText('310');
+  await expect(page.getByText('Le modifiche al registro vengono salvate automaticamente.')).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Bug di Nami')).toHaveValue('3');
-  await expect(row.locator('td').nth(11)).toHaveText('310');
+  await expect(row.locator('td').nth(10)).toHaveText('310');
   await row.getByRole('button', { name: 'Dettagli', exact: true }).click();
   await expect(
     page.getByRole('dialog').getByRole('option', { name: 'interrogazione' }),
@@ -274,8 +275,8 @@ test('new days select attendance and phones and keep saved individual correction
     data: { email: 'narratore@demo.local', password: 'Demo1234!' },
   });
   await page.goto('/narratore?classe=3CI&data=2027-03-03&materia=TPSIT');
-  await expect(page.getByRole('button', { name: 'Salva registro', exact: true })).toBeEnabled();
-  await expect(page.getByLabel('Seleziona tutte le presenze')).toBeChecked();
+  await expect(page.getByLabel('Presenza di Nami')).toBeEnabled();
+  await expect(page.getByRole('checkbox', { name: 'Seleziona tutte le presenze visibili' })).toBeEnabled();
   await expect(page.getByLabel('Seleziona tutti i telefoni')).toBeChecked();
   const presences = page.getByLabel(/^Presenza di /);
   const phones = page.getByLabel(/^Telefono di /);
@@ -284,21 +285,21 @@ test('new days select attendance and phones and keep saved individual correction
   for (const phone of await phones.all()) await expect(phone).toHaveValue('+');
 
   await page.getByLabel('Presenza di Nami').selectOption('A');
-  await page.getByLabel('Telefono di Nami').selectOption('');
+  await expect(page.getByLabel('Telefono di Nami')).toHaveValue('');
+  await expect(page.getByLabel('Telefono di Nami')).toBeDisabled();
   await page.getByLabel('Presenza di Marta').selectOption('');
   await page.getByLabel('Telefono di Marta').selectOption('');
-  await page.getByRole('button', { name: 'Salva registro', exact: true }).click();
-  await expect(page.locator('.registry-section [role="status"]')).toContainText('salvato');
+  await expect(page.getByText('Le modifiche al registro vengono salvate automaticamente.')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Salva registro', exact: true })).toBeEnabled();
+  await expect(page.getByLabel('Presenza di Nami')).toBeEnabled();
   await expect(page.getByLabel('Presenza di Nami')).toHaveValue('A');
   await expect(page.getByLabel('Telefono di Nami')).toHaveValue('');
   await expect(page.getByLabel('Presenza di Marta')).toHaveValue('');
   await expect(page.getByLabel('Telefono di Marta')).toHaveValue('');
 
   await page.getByLabel('Data', { exact: true }).fill('2027-03-04');
-  await expect(page.getByRole('button', { name: 'Salva registro', exact: true })).toBeEnabled();
-  await expect(page.getByLabel('Seleziona tutte le presenze')).toBeChecked();
+  await expect(page.getByLabel('Presenza di Nami')).toBeEnabled();
+  await expect(page.getByRole('checkbox', { name: 'Seleziona tutte le presenze visibili' })).toBeEnabled();
   await expect(page.getByLabel('Seleziona tutti i telefoni')).toBeChecked();
 });
 
@@ -432,7 +433,7 @@ test('route details open without a selected class and allow choosing one inside 
   await expect(trigger).toBeFocused();
 });
 
-test('routes and custom roles can be edited without choosing a crew; mystery notices stay below mysteries', async ({
+test('routes and class roles can be edited without choosing a crew; mystery notices stay below mysteries', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -445,18 +446,18 @@ test('routes and custom roles can be edited without choosing a crew; mystery not
   await page.getByLabel('Nome rotta 1, anno 1', { exact: true }).fill('Rotta modificata dal sito');
   await page.getByLabel('Inizio rotta 1, anno 1', { exact: true }).fill('2024-09-02');
   await page.getByRole('button', { name: 'Salva rotta 1, anno 1', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText('Rotta aggiornata.');
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Rotta aggiornata.');
   await page.getByRole('dialog').getByRole('button', { name: 'Chiudi', exact: true }).click();
-  await page.getByLabel('Ruolo di Nami Rossi', { exact: true }).fill('Cartografa');
+  await page.getByLabel('Ruolo di Nami Rossi', { exact: true }).selectOption('Navigatore');
   await page.getByRole('button', { name: 'Salva ruolo di Nami Rossi', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText('Ruolo aggiornato.');
+  await expect(page.locator('.admin-overview + [role="status"]')).toHaveText('Ruolo aggiornato.');
   await page.reload();
   await page.getByRole('button', { name: 'Apri dettagli rotte', exact: true }).click();
   await expect(page.getByLabel('Nome rotta 1, anno 1', { exact: true })).toHaveValue(
     'Rotta modificata dal sito',
   );
   await page.getByRole('dialog').getByRole('button', { name: 'Chiudi', exact: true }).click();
-  await expect(page.getByLabel('Ruolo di Nami Rossi', { exact: true })).toHaveValue('Cartografa');
+  await expect(page.getByLabel('Ruolo di Nami Rossi', { exact: true })).toHaveValue('Navigatore');
   await page.getByRole('button', { name: 'Misteri', exact: true }).click();
   await page.getByLabel('Titolo nuovo mistero').fill('Mistero da eliminare');
   await page.getByRole('button', { name: 'Aggiungi mistero', exact: true }).click();

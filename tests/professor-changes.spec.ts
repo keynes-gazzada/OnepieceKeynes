@@ -164,15 +164,20 @@ test('grade window supports Tab, corrections, deletion and extra points without 
   await page.goto('/narratore?classe=3CI&materia=TPSIT&data=2028-04-01');
   await page.getByLabel('Ciurma', { exact: true }).selectOption('1');
   await page.getByLabel('Bug di Nami', { exact: true }).fill('2');
-  await page.getByRole('button', { name: 'Voti della classe', exact: true }).click();
+  await page.getByRole('button', { name: 'Inserisci voti della classe', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const inputs = dialog.locator('.bulk-grade-input');
-  await expect(inputs).toHaveCount(2);
-  await inputs.nth(0).fill('8,5');
+  await expect(inputs.first()).toBeVisible();
+  await dialog.getByLabel('Descrizione della prova').fill('Verifica di prova');
+  const luca = dialog.getByLabel('Voto di Luca Bianchi');
+  const nami = dialog.getByLabel('Voto di Nami Rossi');
+  await luca.fill('8,5');
   await page.keyboard.press('Tab');
-  await expect(inputs.nth(1)).toBeFocused();
-  await inputs.nth(1).fill('7');
-  await dialog.getByRole('button', { name: 'Salva 2 voti' }).click();
+  await expect(luca).not.toBeFocused();
+  await expect(dialog.locator('.bulk-grade-input:focus')).toHaveCount(1);
+  await nami.fill('7');
+  await expect(dialog.getByText('2 voti inseriti')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Salva voti', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel('Bug di Nami', { exact: true })).toHaveValue('2');
   const row = page.locator('.registry-table tbody tr').filter({ hasText: 'Rossi Nami' });
@@ -185,7 +190,7 @@ test('grade window supports Tab, corrections, deletion and extra points without 
   await gradeRow.getByRole('button', { name: /^Modifica voto/ }).click();
   await dialog.getByLabel('Voto', { exact: true }).fill('9');
   await dialog.getByRole('button', { name: 'Salva modifica voto' }).click();
-  await expect(gradeRow.locator('td').nth(2)).toHaveText('9');
+  await expect(gradeRow.getByRole('cell', { name: '9', exact: true })).toBeVisible();
   await gradeRow.getByRole('button', { name: /^Elimina voto/ }).click();
   await dialog.getByRole('button', { name: 'Conferma eliminazione voto' }).click();
   await expect(gradeRow).toHaveCount(0);
@@ -260,13 +265,13 @@ test('narrators create routes and edit or delete accounts while keeping their ow
   );
 });
 
-test('rules are framed and justified, scoring settings persist and the eye toggles mystery visibility on phones', async ({
+test('rules are framed and readable, scoring settings persist and the eye toggles mystery visibility on phones', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/regole');
   await expect(page.locator('.rules-body')).toHaveCSS('border-top-style', 'double');
-  await expect(page.locator('.rules-chapter p').first()).toHaveCSS('text-align', 'justify');
+  await expect(page.locator('.rules-chapter p').first()).toHaveCSS('text-align', 'start');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: join(tmpdir(), 'keynes-rules-mobile.png'), fullPage: true });
   await page.request.post('/api/auth/login', { data: credentials });

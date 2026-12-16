@@ -1,13 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { Workbook } from 'exceljs';
-import { all, database, run, transaction } from './database';
-import {
-  PLANNING_IMPORT_LOCK,
-  planningSheet,
-  type PlanningKind,
-  type PlanningValues,
-} from './planning';
-import { importKey, parsePlanningSheet } from './planning-import';
+import { describeImportRow, importPreviewLimit, type ImportPreviewRow } from './import-preview';
+import { all, database, transaction } from './database';
+import { PLANNING_IMPORT_LOCK, planningFields, planningSheet, type PlanningKind } from './planning';
+import { importKey, mergePlanningRows, parsePlanningSheet } from './planning-import';
 import { importPuntiWorkbook } from './punti-import';
 
 export class SectionImportError extends Error {
@@ -24,6 +20,7 @@ export type SectionChanges = {
   updated: number;
   unchanged: number;
   retained: number;
+  rows?: ImportPreviewRow[];
   accounts?: { added: number; updated: number };
 };
 type ImportResult = { ok: true; count: number; confirmation: string; changes: SectionChanges };
@@ -74,8 +71,6 @@ export async function sectionImport(
 
 type StoredRow = { id: number; data: string };
 
-export const planningRowVersion = (data: string) => createHash('sha256').update(data).digest('hex');
-
 export function importPlanningSection(form: FormData, book: Workbook, kind: PlanningKind) {
   const sheetName = kind === 'students' ? 'Studenti' : 'Planning';
   const workbookSheets = book.worksheets.filter(
@@ -119,13 +114,28 @@ export function importPlanningSection(form: FormData, book: Workbook, kind: Plan
         points: false,
         mergeStudentSection: true,
       });
-      const changes = changesById(before, await read());
+      const after = await read();
+      const changes = changesById(before, after);
+      const previous = new Map(before.map((row) => [row.id, row.data]));
+      const changedRows = preview
+        ? after.filter((row) => previous.get(row.id) !== row.data).slice(0, importPreviewLimit)
+        : [];
       const accountChanges = changesById(
         users.map((row) => ({ id: row.id, data: JSON.stringify(row) })),
         (await readUsers()).map((row) => ({ id: row.id, data: JSON.stringify(row) })),
       );
       return {
         ...changes,
+        rows: changedRows.map((row) => {
+          const next = JSON.parse(row.data);
+          const original = previous.get(row.id);
+          return describeImportRow(
+            [next.student, next.classCode].filter(Boolean).join(' · '),
+            original ? JSON.parse(original) : undefined,
+            next,
+            planningFields.students,
+          );
+        }),
         unchanged: result.students - changes.added - changes.updated,
         retained: before.length - result.students + changes.added,
         accounts: { added: accountChanges.added, updated: accountChanges.updated },
@@ -136,72 +146,7 @@ export function importPlanningSection(form: FormData, book: Workbook, kind: Plan
     if (!incoming.length) throw new SectionImportError('Il foglio Planning è vuoto.');
     const before = await read();
     check(before);
-    const byId = new Map(before.map((row) => [String(row.id), row]));
-    const byKey = new Map<string, StoredRow[]>();
-    const naturalKey = (values: PlanningValues) =>
-      JSON.stringify([
-        values.date,
-        ...['classCode', 'subject', 'coTeacher'].map((field) => importKey(values[field])),
-      ]);
-    for (const row of before) {
-      const key = naturalKey(JSON.parse(row.data));
-      const group = byKey.get(key) || [];
-      group.push(row);
-      byKey.set(key, group);
-    }
-    const explicitIds = new Set(incoming.map((row) => row._rowId).filter(Boolean));
-    const seen = new Set<string>();
-    const changes: SectionChanges = { added: 0, updated: 0, unchanged: 0, retained: before.length };
-    const merged = incoming.map(({ _rowId, _rowVersion, ...values }) => {
-      const key = naturalKey(values);
-      const candidates = (byKey.get(key) || []).filter((row) => !explicitIds.has(String(row.id)));
-      if (_rowId && !byId.has(_rowId))
-        throw new SectionImportError(
-          'Planning: un ID riga non esiste più. Scarica il modello aggiornato.',
-        );
-      if (!_rowId && candidates.length > 1)
-        throw new SectionImportError(
-          'Planning: più lezioni con la stessa chiave. Usa gli ID del modello Excel.',
-        );
-      const current = _rowId ? byId.get(_rowId) : candidates[0];
-      const identity = current ? String(current.id) : key;
-      if (seen.has(identity))
-        throw new SectionImportError('Planning: due righe hanno la stessa chiave.');
-      seen.add(identity);
-      const previous = current ? (JSON.parse(current.data) as PlanningValues) : {};
-      const data = JSON.stringify({ ...previous, ...values });
-      const unchanged =
-        current &&
-        Object.entries(values).every(([field, value]) => (previous[field] ?? '') === value);
-      if (
-        _rowVersion &&
-        !unchanged &&
-        (!current || _rowVersion !== planningRowVersion(current.data))
-      )
-        throw new SectionImportError(
-          'Planning: una riga è cambiata dopo l’esportazione. Scarica il modello aggiornato.',
-          409,
-        );
-      if (current) changes.retained--;
-      if (unchanged) changes.unchanged++;
-      else if (current) changes.updated++;
-      else changes.added++;
-      return { current, data, unchanged };
-    });
-    if (!preview) {
-      for (const { current, data, unchanged } of merged) {
-        if (unchanged) continue;
-        if (current)
-          await run(
-            'UPDATE imported_rows SET data=? WHERE id=? AND sheet=?',
-            data,
-            current.id,
-            sheet,
-          );
-        else await run('INSERT INTO imported_rows(sheet,data) VALUES(?,?)', sheet, data);
-      }
-    }
-    return changes;
+    return mergePlanningRows(db, incoming, before, preview);
   });
 }
 
