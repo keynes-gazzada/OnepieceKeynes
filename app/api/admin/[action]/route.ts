@@ -17,6 +17,7 @@ import { importPuntiWorkbook } from '@/lib/punti-import';
 import { unifiedDaily } from '@/lib/unified-registry';
 import { registrySubject } from '@/lib/registry-lessons';
 import { manageAdmin } from '@/lib/admin-management';
+import { syncDailyPluton } from '@/lib/pluton';
 import { scoringSettings } from '@/lib/scoring-settings';
 import { importNarrationSection } from '@/lib/narration-import';
 import { SectionImportError } from '@/lib/section-import';
@@ -279,6 +280,7 @@ export async function POST(
         for (const raw of rows) {
           const r = raw as Record<string, unknown>,
             id = Number(r.user_id);
+          await run('UPDATE users SET roles=roles WHERE id=?', id);
           const pirate = await one<User>("SELECT * FROM users WHERE id=? AND role='student'", id);
           if (!pirate) continue;
           const presence = ['', 'P', 'A', 'A+'].includes(String(r.presence))
@@ -330,6 +332,9 @@ export async function POST(
             previous?.fruit_points || 0,
             previous?.fruit_note || '',
           );
+          if ((previous?.weapon.split(/,\s*/).includes('Pluton') || false) !==
+              weapon.split(/,\s*/).includes('Pluton'))
+            await syncDailyPluton(id, date);
           if (mystery && pirate.crew_id) mysteryCrews.add(pirate.crew_id);
         }
         for (const crewId of mysteryCrews)

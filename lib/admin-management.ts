@@ -4,6 +4,7 @@ import { isISODate } from './dates';
 import { scoringSettings, saveScoringSettings, validScoring } from './scoring-settings';
 import { planningSheet } from './planning';
 import { registrySubject } from './registry-lessons';
+import { syncDailyPluton } from './pluton';
 
 const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 const positiveId = (value: unknown): value is number =>
@@ -144,6 +145,7 @@ export async function manageAdmin(action: string, body: Record<string, unknown>,
     const gradeId = body.id,
       userId = body.user_id;
     return transaction(async () => {
+      await run('UPDATE users SET roles=roles WHERE id=?', userId);
       await run('UPDATE grades SET points=points WHERE id=? AND user_id=?', gradeId, userId);
       const grade = await one<Grade>(
         'SELECT * FROM grades WHERE id=? AND user_id=?',
@@ -334,6 +336,7 @@ export async function manageAdmin(action: string, body: Record<string, unknown>,
     const grades: Grade[] = [];
     await transaction(async () => {
       for (const entry of entries) {
+        await run('UPDATE users SET roles=roles WHERE id=?', entry.user_id);
         const base = Math.round(entry.grade * settings.grades[type]);
         const weaponSheet = action === 'grade-update' ? `__weapon:grade:${body.id}` : '';
         if (weaponSheet)
@@ -343,7 +346,7 @@ export async function manageAdmin(action: string, body: Record<string, unknown>,
             entry.user_id,
           );
         const weapon = weaponSheet
-          ? await one('SELECT id FROM imported_rows WHERE sheet=?', weaponSheet)
+          ? await one<{ data: string }>('SELECT data FROM imported_rows WHERE sheet=?', weaponSheet)
           : undefined;
         const points = weapon ? base * 2 : base;
         let id: number;
@@ -360,7 +363,7 @@ export async function manageAdmin(action: string, body: Record<string, unknown>,
           if (weapon)
             await run(
               'UPDATE imported_rows SET data=? WHERE sheet=?',
-              JSON.stringify({ weapon: 'Pluton', base, user_id: entry.user_id }),
+              JSON.stringify({ ...JSON.parse(weapon.data), weapon: 'Pluton', base, user_id: entry.user_id }),
               weaponSheet,
             );
         } else {
@@ -373,9 +376,12 @@ export async function manageAdmin(action: string, body: Record<string, unknown>,
             points,
           );
           id = Number(result.lastInsertRowid);
+          await syncDailyPluton(entry.user_id, date);
         }
         if (action === 'grade-bulk' && description) await run('INSERT INTO imported_rows(sheet,data) VALUES(?,?)', `__grade:description:${id}`, JSON.stringify({ description }));
-        grades.push({ id, user_id: entry.user_id, date, type, grade: entry.grade, points });
+        const saved = await one<Grade>('SELECT * FROM grades WHERE id=?', id);
+        if (!saved) throw new Error('Voto non trovato dopo il salvataggio.');
+        grades.push(saved);
       }
     });
     return NextResponse.json({ ok: true, grades, grade: grades[0], points: grades[0].points });

@@ -379,7 +379,7 @@ export function AdminPanel({
       setAutoSaving(true);
       try {
         await post('registry', { date, subject, rows: payload });
-        setTotalsRevision((revision) => revision + 1);
+        await refreshScores();
       } catch (error) {
         setDirtyIds((current) => new Set([...current, ...snapshot]));
         setAutoError(
@@ -984,6 +984,14 @@ export function AdminPanel({
                             </label>
                           ))}
                         </fieldset>
+                        {r.weapon.split(/,\s*/).includes('Pluton') &&
+                          grades.filter((grade) => grade.user_id === u.id).length !== 1 ? (
+                            <small>
+                              {grades.some((grade) => grade.user_id === u.id)
+                                ? 'Più voti: collega Pluton al voto nella scheda Voti.'
+                                : 'Pluton in attesa di un voto per questa data.'}
+                            </small>
+                          ) : null}
                       </td>
                       <td>
                         <select
